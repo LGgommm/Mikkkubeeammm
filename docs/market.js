@@ -16,7 +16,14 @@ async function api(path, body, signal) {
   const headers={Authorization:'Bearer '+key};
   if(body) headers['Content-Type']='application/json';
   const response = await fetch(window.MARKET_API + path,{signal,cache:'no-store',method:body?'POST':'GET',headers,body:body && JSON.stringify(body)});
-  if (!response.ok) throw Object.assign(Error('요청을 처리하지 못했어요 ('+response.status+').'),{status:response.status});
+  if(!response.ok) {
+    const error=Object.assign(Error('요청을 처리하지 못했어요 ('+response.status+').'),{status:response.status});
+    if(path==='/state' && response.status===503) {
+      const detail=await response.json().catch(()=>null);
+      if(detail?.error==='daily_read_limit' && Number.isFinite(detail.retry_at)) error.retryAt=detail.retry_at;
+    }
+    throw error;
+  }
   return response.json();
 }
 function button(label, fn) {
@@ -600,7 +607,7 @@ function renderFeed(){
   if(!inverted) void fillAuctionPrices([...new Set(unknown)]);
 }
 
-let latestRefresh=0, failedRefreshes=0;
+let latestRefresh=0, failedRefreshes=0, retryListsAt=0;
 let hasList=false, lastCachedState, listCacheOwner;
 const listCacheName='market-list-cache-v1';
 function validListState(state) {
@@ -646,13 +653,21 @@ async function refresh() {
     renderListState(state);
     cacheListState(state);
     failedRefreshes=0;
+    retryListsAt=0;
     showListStatus('확인 '+new Date().toLocaleTimeString(),'');
     return true;
-  } catch {
+  } catch(error) {
     if(request!==latestRefresh) return false;
     failedRefreshes++;
-    const reason=navigator.onLine?'연결 실패':'오프라인';
-    showListStatus(reason+' · 다시 확인 중',hasList?'마지막으로 불러온 목록을 표시 중이에요.':'목록에 연결하지 못했어요. 다시 확인 중이에요.');
+    if(error.retryAt>Date.now()) {
+      retryListsAt=error.retryAt;
+      const reset=new Date(retryListsAt).toLocaleTimeString([],{hour:'numeric',minute:'2-digit'});
+      const message=hasList?'마지막으로 불러온 목록을 표시 중이에요.':'서버 목록을 불러오지 못했어요.';
+      showListStatus(reset+' 재시도',message+' 서버 읽기 한도가 '+reset+'에 초기화돼요.');
+    } else {
+      const reason=navigator.onLine?'연결 실패':'오프라인';
+      showListStatus(reason+' · 다시 확인 중',hasList?'마지막으로 불러온 목록을 표시 중이에요.':'목록에 연결하지 못했어요. 다시 확인 중이에요.');
+    }
     return false;
   }
 }
@@ -750,7 +765,8 @@ function scheduleRefresh() {
   if(document.hidden) return;
   async function poll() {
     await run();
-    const delay=failedRefreshes ? Math.min(30000,2000 * 2 ** (Math.min(failedRefreshes,5)-1)) : 10000;
+    const normalDelay=failedRefreshes ? Math.min(60000,2000 * 2 ** (Math.min(failedRefreshes,6)-1)) : 60000;
+    const delay=Math.max(normalDelay,retryListsAt-Date.now()+5000);
     if(generation===pollGeneration && !document.hidden) pollTimer=setTimeout(poll,delay);
   }
   pollTimer=setTimeout(poll,0);
