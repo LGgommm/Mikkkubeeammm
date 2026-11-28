@@ -296,9 +296,37 @@ async function drainDigests(db) {
 async function readLists(db,sql,owner) {
   const [w,h,f] = await db.batch([
     sql('SELECT w.id,w.shop,w.keyword,w.active,w.initialized,p.min_yen,p.max_yen,k.min_krw,k.max_krw FROM watches w LEFT JOIN keyword_prices p USING(owner,keyword) LEFT JOIN keyword_prices_krw k USING(owner,keyword) WHERE w.owner=? ORDER BY w.id DESC',owner),
-    sql('SELECT m.url,m.title,w.shop,w.keyword,m.found_at,t.posted_at,c.image,c.available AS catalogue_available FROM matches m JOIN watches w ON w.id=m.watch_id LEFT JOIN listing_times t ON t.url=m.url LEFT JOIN nakano_catalogue c ON c.url=m.url WHERE w.owner=? AND m.visible>0 ORDER BY m.found_at DESC LIMIT 300',owner),
+    sql(`WITH recent AS MATERIALIZED (
+      SELECT m.url,m.title,w.shop,w.keyword,m.found_at
+      FROM watches w
+      CROSS JOIN json_each((
+        SELECT json_group_array(rowid) FROM (
+          SELECT m.rowid FROM matches m
+          WHERE m.watch_id=w.id AND m.visible>0
+          ORDER BY m.found_at DESC,m.url DESC LIMIT 300
+        )
+      )) ids
+      CROSS JOIN matches m ON m.rowid=ids.value
+      WHERE w.owner=?
+      ORDER BY m.found_at DESC,m.url DESC,w.id DESC LIMIT 300
+    )
+    SELECT r.*,t.posted_at,c.image,c.available AS catalogue_available
+    FROM recent r LEFT JOIN listing_times t ON t.url=r.url LEFT JOIN nakano_catalogue c ON c.url=r.url
+    ORDER BY r.found_at DESC,r.url DESC`,owner),
     sql('SELECT f.url,f.title,t.posted_at,s.available AS stock_available,c.image,(SELECT MIN(m.found_at) FROM watches w JOIN matches m ON m.watch_id=w.id WHERE w.owner=f.owner AND m.url=f.url) AS found_at FROM favorites f LEFT JOIN nakano_catalogue c ON c.url=f.url LEFT JOIN favorite_stock s ON s.owner=f.owner AND s.url=f.url LEFT JOIN listing_times t ON t.url=f.url WHERE f.owner=? ORDER BY f.saved_at DESC',owner)]);
   return {watches:w.results,hits:h.results,favorites:f.results};
+}
+function databaseErrorReason(error) {
+  const message=[error?.message,error?.cause?.message].filter(Boolean).join(' ');
+  const reasons=[
+    ['daily_read_limit',/row read limit/i],
+    ['daily_write_limit',/row write limit/i],
+    ['schema_error',/no such table|no such column|syntax error/i],
+    ['database_busy',/busy|locked|overload/i],
+    ['database_unavailable',/internal|unavailable|timeout|network/i],
+    ['binding_error',/Cannot read properties|not a function/i]
+  ];
+  return reasons.find(([,pattern])=>pattern.test(message))?.[0] || 'unexpected_error';
 }
 const origin = 'https://lggommm.github.io';
 function reply(data, status = 200) {
@@ -322,16 +350,7 @@ export default {async fetch(req, env, ctx) {
         await readLists(env.DB,sql,'0'.repeat(64));
         return reply({ready:true});
       } catch(error) {
-        const message=[error?.message,error?.cause?.message].filter(Boolean).join(' ');
-        const reasons=[
-          ['daily_read_limit',/row read limit/i],
-          ['daily_write_limit',/row write limit/i],
-          ['schema_error',/no such table|no such column|syntax error/i],
-          ['database_busy',/busy|locked|overload/i],
-          ['database_unavailable',/internal|unavailable|timeout|network/i],
-          ['binding_error',/Cannot read properties|not a function/i]
-        ];
-        return reply({ready:false,reason:reasons.find(([,pattern])=>pattern.test(message))?.[0] || 'unexpected_error'},503);
+        return reply({ready:false,reason:databaseErrorReason(error)},503);
       }
     }
     if (path==='/collector/push-check') {
@@ -370,8 +389,8 @@ export default {async fetch(req, env, ctx) {
         SELECT j.url,0 AS priority,j.retry_at AS weight FROM mercari_description_jobs j
         WHERE j.retry_at<=unixepoch()
         UNION ALL
-        SELECT m.url,1,-MAX(m.found_at) FROM matches m JOIN watches w ON w.id=m.watch_id
-        WHERE w.shop='mercari' AND m.visible=1 AND m.found_at>=unixepoch()-86400
+        SELECT m.url,1,-MAX(m.found_at) FROM watches w CROSS JOIN matches m ON m.watch_id=w.id
+        WHERE w.shop='mercari' AND m.visible>0 AND m.visible=1 AND m.found_at>=unixepoch()-86400
           AND NOT EXISTS(SELECT 1 FROM mercari_description_jobs j WHERE j.url=m.url)
           AND NOT EXISTS(SELECT 1 FROM mercari_descriptions d WHERE d.url=m.url)
         GROUP BY m.url
@@ -472,6 +491,10 @@ export default {async fetch(req, env, ctx) {
       return reply(await readLists(env.DB,sql,owner));
     } catch(error) {
       console.error('Failed to read market lists',error);
+      if(databaseErrorReason(error)==='daily_read_limit') {
+        const day=86400000;
+        return reply({error:'daily_read_limit',retry_at:(Math.floor(Date.now()/day)+1)*day},503);
+      }
       return reply({error:'lists_unavailable'},503);
     }
   }

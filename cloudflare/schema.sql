@@ -16,6 +16,8 @@ CREATE TABLE IF NOT EXISTS matches (
   visible INTEGER NOT NULL DEFAULT 1,
   PRIMARY KEY(watch_id, url)
 );
+CREATE INDEX IF NOT EXISTS visible_matches_by_watch_time
+  ON matches(watch_id,found_at DESC,url DESC) WHERE visible>0;
 CREATE TABLE IF NOT EXISTS favorites (
   owner TEXT NOT NULL,
   url TEXT NOT NULL,

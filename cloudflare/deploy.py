@@ -56,7 +56,10 @@ for attempt in range(15):
         except urllib.error.HTTPError as error:
             if error.code == 503 and error.headers.get_content_type() == "application/json":
                 health = json.load(error)
-                print("Market list database check:", health.get("reason"), flush=True)
+                reason = health.get("reason")
+                print("Market list database check:", reason, flush=True)
+                if reason in ("daily_read_limit", "daily_write_limit"):
+                    raise SystemExit("D1 daily quota exhausted. The deployment is live, but data checks must wait for 00:00 UTC.") from None
             raise
         req = urllib.request.Request(url+"/collector/watches",headers={"Authorization": "Bearer " + key, "User-Agent": "MarketAlerts/1.0 (deployment verification)", "Accept": "application/json"})
         with urllib.request.urlopen(req,timeout=15) as response:
