@@ -49,6 +49,8 @@
   .favorite-link-fields button {flex:none;align-self:center}
   #favorite-link-status:empty {display:none}
   .list-load-status {display:block;margin:8px 4px;color:var(--sub)}
+  .alert-settings {margin-top:14px;padding-top:10px;border-top:1px solid var(--separator)}
+  #reset-alerts-status:not(:empty) {display:block;margin:6px 4px;color:var(--sub)}
   @media (prefers-reduced-motion: no-preference) {
     #keyword-dialog[open] { animation: keyword-enter 200ms ease-out; }
     #keyword-dialog[open]::backdrop { animation: keyword-dim 200ms ease-out; }
@@ -199,6 +201,10 @@
   <header><button type="button" class="sheet-close ios-button ios-button--icon ios-button--neutral" id="close-settings" aria-label="설정 닫기"><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><path d="M7 7l10 10M17 7 7 17"/></svg></button><h2 id="settings-title" tabindex="-1" autofocus>설정</h2></header>
 <details open><summary><svg class="chevron" aria-hidden="true" width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2.4"><path d="m6 4 3.5 3.5q.5.5 0 1L6 12"/></svg>알림 설정 및 키워드 백업</summary><div><button class="ios-button ios-button--prominent" id="enable-push" hidden>이 기기 알림 켜기</button><button class="ios-button" id="test-push" hidden>시험 알림 보내기</button><small id="push-status" role="status"></small></div><details><summary><svg class="chevron" aria-hidden="true" width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2.4"><path d="m6 4 3.5 3.5q.5.5 0 1L6 12"/></svg>키워드 백업 및 복구</summary><small>복구코드로 이 목록에 접근할 수 있어요. 다른 사람과 공유하지 마세요.</small><button class="ios-button" id="backup-key" type="button">현재 복구코드 복사</button><input id="restore-code" type="password" aria-label="이전 복구코드" placeholder="이전 복구코드" autocomplete="off" spellcheck="false"><button class="ios-button ios-button--prominent" id="restore-key" type="button">목록 복구</button><small role="status" id="backup-status"></small></details>
 </details>
+  <div class="alert-settings">
+    <button type="button" id="reset-alerts" class="ios-button ios-button--destructive">알림 목록 초기화</button>
+    <small id="reset-alerts-status" role="status"></small>
+  </div>
 </dialog>
 <div id="editor-parking" hidden>
   <form id="editor-form">
@@ -213,7 +219,7 @@
   </form>
 </div>
 </main>
-<script src="./config.js"></script><script src="./market.js?v=d1-usage"></script>
+<script src="./config.js"></script><script src="./market.js?v=d1-data"></script>
 <script>
   for(const bar of document.querySelectorAll('.filter-section>button')) {
     const panel=document.getElementById(bar.getAttribute('aria-controls'));

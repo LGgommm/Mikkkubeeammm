@@ -11,20 +11,23 @@ const backupKey=document.cookie.split('; ').find(part=>part.startsWith('market_d
 let key=validDeviceKey(storedKey) ? storedKey : backupKey;
 if(!validDeviceKey(key)) key=Array.from(crypto.getRandomValues(new Uint8Array(32)), b=>b.toString(16).padStart(2,'0')).join('');
 saveDeviceKey(key);
-async function api(path, body, signal) {
+async function api(path, body, signal, listTag) {
   if (!window.MARKET_API) throw Error('알림 서비스 배포를 기다리고 있어요.');
   const headers={Authorization:'Bearer '+key};
   if(body) headers['Content-Type']='application/json';
+  if(listTag) headers['If-None-Match']=listTag;
   const response = await fetch(window.MARKET_API + path,{signal,cache:'no-store',method:body?'POST':'GET',headers,body:body && JSON.stringify(body)});
+  if(path==='/state' && response.status===304) return null;
   if(!response.ok) {
     const error=Object.assign(Error('요청을 처리하지 못했어요 ('+response.status+').'),{status:response.status});
-    if(path==='/state' && response.status===503) {
+    if(['/state','/clear-alerts'].includes(path) && response.status===503) {
       const detail=await response.json().catch(()=>null);
       if(['daily_read_limit','daily_write_limit'].includes(detail?.error) && Number.isFinite(detail.retry_at)) error.retryAt=detail.retry_at;
     }
     throw error;
   }
-  return response.json();
+  const data=await response.json();
+  return path==='/state'?{state:data,tag:response.headers.get('ETag')}:data;
 }
 function button(label, fn) {
   const btn = document.createElement('button');
@@ -68,6 +71,20 @@ const reduceListingMotion=matchMedia('(prefers-reduced-motion: reduce)');
 const listingTransition={duration:420,easing:'cubic-bezier(.25,.65,.35,1)'};
 const descriptionTransition={duration:200,easing:'ease-out'};
 const productDetails=new Map();
+const mediaLoaders=new WeakMap();
+const mediaObserver=new IntersectionObserver(entries=>{
+  for(const entry of entries) {
+    if(!entry.isIntersecting) continue;
+    const load=mediaLoaders.get(entry.target);
+    mediaObserver.unobserve(entry.target);
+    mediaLoaders.delete(entry.target);
+    if(entry.target.isConnected) load?.();
+  }
+},{rootMargin:'120px 0px'});
+function deferMedia(target,load) {
+  mediaLoaders.set(target,load);
+  mediaObserver.observe(target);
+}
 function listingDetails(url,original=false) {
   const key=url+(original?' original':' translation');
   if(!productDetails.has(key)) {
@@ -262,27 +279,27 @@ function product(row,listId) {
   };
   showExpanded(expandedProducts.has(key));
   function photo(url) {
-    const img=new Image();
-    img.alt='';
-    img.loading='lazy';
-    img.onerror=()=>img.remove();
-    img.src=url;
-    thumb.append(img);
+    deferMedia(thumb,()=>{
+      const img=new Image();
+      img.alt='';
+      img.decoding='async';
+      img.onerror=()=>img.remove();
+      img.src=url;
+      thumb.append(img);
+    });
   }
   const url=new URL(row.url);
   const item=url.pathname.match(/^\/item\/(m\d+)$/);
-  if (row.image && url.hostname==='order.mandarake.co.jp') photo(row.image);
-  if (url.hostname==='jp.mercari.com' && item) photo('https://static.mercdn.net/item/detail/orig/photos/'+item[1]+'_1.jpg');
-  if (auction) {
-    const observer=new IntersectionObserver(entries=>{
-      if (!entries.some(entry=>entry.isIntersecting)) return;
-      observer.disconnect();
+  if(row.image && url.hostname==='order.mandarake.co.jp') photo(row.image);
+  if(url.hostname==='jp.mercari.com' && item) photo('https://static.mercdn.net/item/detail/orig/photos/'+item[1]+'_1.jpg');
+  if(auction) {
+    deferMedia(thumb,()=>{
       auctionCard(url).then(data=>{
+        if(!thumb.isConnected) return;
         if(data.image) photo(data.image);
         if(data.price) price.textContent='경매 '+data.price;
       }).catch(()=>{});
     });
-    observer.observe(thumb);
   }
   return card;
 }
@@ -501,6 +518,10 @@ function productList(id,rows,make,empty,signature) {
     pendingProductRenders.set(id,setTimeout(()=>productList(id,rows,make,empty,signature),80));
     return;
   }
+  for(const thumb of el(id).querySelectorAll('.thumb')) {
+    mediaObserver.unobserve(thumb);
+    mediaLoaders.delete(thumb);
+  }
   list(id,rows,make,empty);
   productSnapshots.set(id,snapshot);
 }
@@ -608,7 +629,7 @@ function renderFeed(){
 }
 
 let latestRefresh=0, failedRefreshes=0, retryListsAt=0;
-let hasList=false, lastCachedState, listCacheOwner;
+let hasList=false, lastCachedState, listCacheOwner, displayedState, listTag;
 const listCacheName='market-list-cache-v1';
 function validListState(state) {
   return [state?.watches,state?.hits,state?.favorites].every(Array.isArray);
@@ -627,6 +648,7 @@ function restoreListCache() {
     const entry=JSON.parse(raw);
     if(entry?.owner===listCacheOwner && validListState(entry.state)) {
       renderListState(entry.state);
+      if(/^(?:W\/)?"[a-f0-9]{64}"$/.test(entry.tag)) listTag=entry.tag;
       lastCachedState=raw;
     }
   } catch {
@@ -636,7 +658,7 @@ function restoreListCache() {
 function cacheListState(state) {
   if(!listCacheOwner) return;
   try {
-    const raw=JSON.stringify({owner:listCacheOwner,state});
+    const raw=JSON.stringify({owner:listCacheOwner,state,tag:listTag});
     if(raw!==lastCachedState) localStorage.setItem(listCacheName,raw);
     lastCachedState=raw;
   } catch {
@@ -647,11 +669,16 @@ async function refresh() {
   const request=++latestRefresh;
   try {
     if(!navigator.onLine) throw Error('offline');
-    const state=await api('/state',undefined,AbortSignal.timeout(12000));
+    const result=await api('/state',undefined,AbortSignal.timeout(12000),listTag);
     if(request!==latestRefresh) return false;
-    if(!validListState(state)) throw Error('invalid list response');
-    renderListState(state);
-    cacheListState(state);
+    if(result) {
+      if(!validListState(result.state)) throw Error('invalid list response');
+      renderListState(result.state);
+      listTag=result.tag;
+      cacheListState(result.state);
+    } else {
+      document.querySelectorAll('.source time').forEach(updateListingAge);
+    }
     failedRefreshes=0;
     retryListsAt=0;
     showListStatus('확인 '+new Date().toLocaleTimeString(),'');
@@ -672,6 +699,7 @@ async function refresh() {
   }
 }
 function renderListState(state) {
+  displayedState=state;
   const {watches,hits,favorites}=state;
   const saved=new Set(favorites.map(row=>row.url));
   const groups=new Map();
@@ -710,6 +738,34 @@ async function run(fn) {
   try {if(fn) await fn(); return await refresh();}
   catch(e){el('status').textContent=e.message;return false;}
 }
+const resetAlerts=el('reset-alerts');
+resetAlerts.onclick=async()=>{
+  if(!confirm('최근 알림 목록을 초기화할까요? 등록한 키워드와 찜 목록은 유지돼요.')) return;
+  const feedback=el('reset-alerts-status');
+  resetAlerts.disabled=true;
+  feedback.textContent='알림 목록 초기화 중…';
+  try {
+    await api('/clear-alerts',{},AbortSignal.timeout(15000));
+    latestRefresh++;
+    listTag=null;
+    if(displayedState) {
+      const clearedState={...displayedState,hits:[]};
+      renderListState(clearedState);
+      cacheListState(clearedState);
+    }
+    feedback.textContent='알림 목록을 초기화했어요.';
+    await run();
+  } catch(error) {
+    if(error.retryAt) {
+      const reset=new Date(error.retryAt).toLocaleTimeString([],{hour:'numeric',minute:'2-digit'});
+      feedback.textContent='서버 사용량 한도가 '+reset+'에 초기화돼요. 이후에 다시 시도해 주세요.';
+    } else {
+      feedback.textContent='알림 목록을 초기화하지 못했어요. 다시 시도해 주세요.';
+    }
+  } finally {
+    resetAlerts.disabled=false;
+  }
+};
 const favoriteLinkForm=el('favorite-link-form');
 if(favoriteLinkForm) favoriteLinkForm.onsubmit=async event=>{
   event.preventDefault();
