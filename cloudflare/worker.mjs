@@ -240,6 +240,8 @@ const hasQueuedPush=`(
 
 const restockIntervalMs=10*60*1000;
 
+const currentTimestamp="(julianday('now') - 2440587.5) * 86400.0";
+
 async function drainDigests(db) {
   const claim=crypto.randomUUID();
   const claimed=await db.prepare(`
@@ -254,16 +256,18 @@ async function drainDigests(db) {
   `).bind(claim).all();
 
   await Promise.allSettled(claimed.results.map(async job=>{
-    const device=await db.prepare('SELECT endpoint,owner FROM push_devices WHERE endpoint=?').bind(job.endpoint).first();
+    const device=await db.prepare('SELECT d.endpoint,d.owner,r.cleared_at FROM push_devices d LEFT JOIN alert_resets r ON r.owner=d.owner WHERE d.endpoint=?').bind(job.endpoint).first();
     if(!device) return;
     const [listing,restock]=await db.batch([
       db.prepare(`SELECT COALESCE(MAX(p.id),0) AS cutoff,
-        COUNT(DISTINCT CASE WHEN w.owner=? AND (w.shop<>'mercari' OR
+        COUNT(DISTINCT CASE WHEN w.owner=? AND
+          (? IS NULL OR (SELECT m.found_at FROM matches m WHERE m.watch_id=p.watch_id AND m.url=p.url)>?)
+          AND (w.shop<>'mercari' OR
           (w.active=1 AND ${freshMercari('t.posted_at')})) THEN p.url END) AS total
         FROM listing_push p
         LEFT JOIN watches w ON w.id=p.watch_id
         LEFT JOIN listing_times t ON t.url=p.url
-        WHERE p.endpoint=?`).bind(device.owner,device.endpoint),
+        WHERE p.endpoint=?`).bind(device.owner,device.cleared_at,device.cleared_at,device.endpoint),
       db.prepare(`SELECT COALESCE(MAX(p.id),0) AS cutoff,
         COUNT(DISTINCT CASE WHEN p.owner=? AND s.available=1 THEN p.url END) AS total
         FROM restock_push p
@@ -301,10 +305,11 @@ async function readLists(db,sql,owner) {
     sql(`WITH recent AS MATERIALIZED (
       SELECT m.url,m.title,w.shop,w.keyword,m.found_at
       FROM watches w
+      LEFT JOIN alert_resets reset ON reset.owner=w.owner
       CROSS JOIN json_each((
         SELECT json_group_array(rowid) FROM (
           SELECT m.rowid FROM matches m
-          WHERE m.watch_id=w.id AND m.visible>0
+          WHERE m.watch_id=w.id AND m.visible>0 AND m.found_at>COALESCE(reset.cleared_at,0)
           ORDER BY m.found_at DESC,m.url DESC LIMIT 300
         )
       )) ids
@@ -331,16 +336,33 @@ function databaseErrorReason(error) {
   return reasons.find(([,pattern])=>pattern.test(message))?.[0] || 'unexpected_error';
 }
 const origin = 'https://lggommm.github.io';
-function reply(data, status = 200) {
-  return Response.json(data, {status, headers:{
+const responseHeaders={
     'Access-Control-Allow-Origin': origin,
-    'Access-Control-Allow-Headers':'Authorization, Content-Type',
+    'Access-Control-Allow-Headers':'Authorization, Content-Type, If-None-Match',
     'Access-Control-Allow-Methods':'GET, POST, OPTIONS',
     'Cache-Control':'no-store'
-  }});
+};
+function reply(data, status = 200) {
+  return Response.json(data,{status,headers:responseHeaders});
+}
+function listFailure(error) {
+  const reason=databaseErrorReason(error);
+  if(reason==='daily_read_limit' || reason==='daily_write_limit') {
+    const day=86400000;
+    return reply({error:reason,retry_at:(Math.floor(Date.now()/day)+1)*day},503);
+  }
+  return reply({error:'lists_unavailable'},503);
+}
+async function stateResponse(req,state) {
+  const body=JSON.stringify(state);
+  const digest=await crypto.subtle.digest('SHA-256',new TextEncoder().encode(body));
+  const tag='W/"'+Array.from(new Uint8Array(digest),byte=>byte.toString(16).padStart(2,'0')).join('')+'"';
+  const headers={...responseHeaders,'Access-Control-Expose-Headers':'ETag',ETag:tag};
+  if(req.headers.get('If-None-Match')===tag) return new Response(null,{status:304,headers});
+  return new Response(body,{headers:{...headers,'Content-Type':'application/json'}});
 }
 export default {async fetch(req, env, ctx) {
-  if (req.method === 'OPTIONS') return reply({});
+  if(req.method==='OPTIONS') return new Response(null,{status:204,headers:{...responseHeaders,'Access-Control-Max-Age':'86400'}});
   const path = new URL(req.url).pathname;
   const key = (req.headers.get('Authorization') || '').replace(/^Bearer /,'');
   const sql = (query,...params) => env.DB.prepare(query).bind(...params);
@@ -418,9 +440,9 @@ export default {async fetch(req, env, ctx) {
         url,title,catalogue[url]?.available===false?1:0,
         Number.isSafeInteger(posted[url])?posted[url]:null
       ]));
-      const insert=sql(`INSERT OR IGNORE INTO matches(watch_id,url,title,visible)
+      const insert=sql(`INSERT OR IGNORE INTO matches(watch_id,url,title,visible,found_at)
         SELECT w.id,r.value->>0,r.value->>1,CASE WHEN w.shop='mercari' THEN 1
-          WHEN w.initialized=0 OR r.value->>2=1 THEN 2 ELSE 1 END
+          WHEN w.initialized=0 OR r.value->>2=1 THEN 2 ELSE 1 END,${currentTimestamp}
         FROM watches w
         LEFT JOIN mercari_sessions session ON session.watch_id=w.id
         CROSS JOIN json_each(?) r
@@ -490,20 +512,25 @@ export default {async fetch(req, env, ctx) {
     const price = html.replace(/<[^>]+>/g,' ').replace(/&nbsp;/g,' ').match(/現在価格\s*([\d,]+)\s*円/);
     return reply({image:photo ? new URL(photo[1],source.url).href : null,price:price ? price[1]+'円' : null});
   }
-  if (path === '/state' && req.method === 'GET') {
+  if(path==='/state' && req.method==='GET') {
     try {
-      return reply(await readLists(env.DB,sql,owner));
+      return await stateResponse(req,await readLists(env.DB,sql,owner));
     } catch(error) {
       console.error('Failed to read market lists',error);
-      const reason=databaseErrorReason(error);
-      if(reason==='daily_read_limit' || reason==='daily_write_limit') {
-        const day=86400000;
-        return reply({error:reason,retry_at:(Math.floor(Date.now()/day)+1)*day},503);
-      }
-      return reply({error:'lists_unavailable'},503);
+      return listFailure(error);
     }
   }
-  if (req.method !== 'POST') return reply({},405);
+  if(req.method!=='POST') return reply({},405);
+  if(path==='/clear-alerts') {
+    try {
+      await sql(`INSERT INTO alert_resets(owner,cleared_at) VALUES(?,${currentTimestamp})
+        ON CONFLICT(owner) DO UPDATE SET cleared_at=MAX(alert_resets.cleared_at,excluded.cleared_at)`,owner).run();
+      return reply({});
+    } catch(error) {
+      console.error('Failed to clear market alerts',error);
+      return listFailure(error);
+    }
+  }
   const b = await req.json();
   if (path === '/keyword-price' || path === '/keyword-shops') {
     if(typeof b.keyword!=='string' || !await sql('SELECT 1 FROM watches WHERE owner=? AND keyword=?',owner,b.keyword).first()) return reply({},404);
