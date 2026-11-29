@@ -238,6 +238,8 @@ const hasQueuedPush=`(
   OR EXISTS(SELECT 1 FROM restock_push WHERE endpoint=push_digest_schedule.endpoint)
 )`;
 
+const restockIntervalMs=10*60*1000;
+
 async function drainDigests(db) {
   const claim=crypto.randomUUID();
   const claimed=await db.prepare(`
@@ -366,7 +368,7 @@ export default {async fetch(req, env, ctx) {
       } catch(e) {return reply({error:e.name,description:String(e.message).slice(0,180)});}
     }
     if(path==='/collector/restocks' && req.method==='GET') {
-      return reply((await sql('SELECT s.url,MIN(f.title) AS title FROM favorite_stock s JOIN favorites f USING(owner,url) GROUP BY s.url ORDER BY MIN(s.checked_at),s.url LIMIT 12').all()).results);
+      return reply((await sql('SELECT s.url,MIN(f.title) AS title FROM favorite_stock s JOIN favorites f USING(owner,url) WHERE s.checked_at<=? GROUP BY s.url ORDER BY MIN(s.checked_at),s.url LIMIT 12',Date.now()-restockIntervalMs).all()).results);
     }
     if(path==='/collector/restocks' && req.method==='POST') {
       const {observations}=await req.json();
@@ -375,7 +377,10 @@ export default {async fetch(req, env, ctx) {
       for(const {url,available,at} of observations) {
         if(typeof url!=='string' || !Number.isSafeInteger(at) || at>Date.now()+60000 ||
            (available!==null && typeof available!=='boolean')) return reply({},400);
-        updates.push(sql('UPDATE favorite_stock SET available=COALESCE(?,available),checked_at=? WHERE url=? AND checked_at<?',available===null?null:Number(available),at,url,at));
+        const stock=available===null?null:Number(available);
+        updates.push(sql(`UPDATE favorite_stock SET available=COALESCE(?,available),checked_at=?
+          WHERE url=? AND checked_at<? AND (checked_at<=? OR (? IS NOT NULL AND available IS NOT ?))`,
+          stock,at,url,at,at-restockIntervalMs,stock,stock));
       }
       if(updates.length) await env.DB.batch(updates);
       return reply({});
@@ -385,16 +390,7 @@ export default {async fetch(req, env, ctx) {
       return reply((await env.DB.prepare('SELECT w.id,w.shop,w.keyword,p.min_yen,p.max_yen,k.min_krw,k.max_krw FROM watches w LEFT JOIN keyword_prices p USING(owner,keyword) LEFT JOIN keyword_prices_krw k USING(owner,keyword) WHERE active=1').all()).results);
     }
     if (path === '/collector/mercari-descriptions' && req.method==='GET') {
-      const result=await sql(`SELECT url FROM (
-        SELECT j.url,0 AS priority,j.retry_at AS weight FROM mercari_description_jobs j
-        WHERE j.retry_at<=unixepoch()
-        UNION ALL
-        SELECT m.url,1,-MAX(m.found_at) FROM watches w CROSS JOIN matches m ON m.watch_id=w.id
-        WHERE w.shop='mercari' AND m.visible>0 AND m.visible=1 AND m.found_at>=unixepoch()-86400
-          AND NOT EXISTS(SELECT 1 FROM mercari_description_jobs j WHERE j.url=m.url)
-          AND NOT EXISTS(SELECT 1 FROM mercari_descriptions d WHERE d.url=m.url)
-        GROUP BY m.url
-      ) ORDER BY priority,weight,url LIMIT 6`).all();
+      const result=await sql('SELECT url FROM mercari_description_jobs WHERE retry_at<=unixepoch() ORDER BY retry_at,url LIMIT 6').all();
       return reply(result.results.map(row=>row.url));
     }
     if (path === '/collector/mercari-descriptions' && req.method==='POST') {
@@ -406,7 +402,7 @@ export default {async fetch(req, env, ctx) {
            (item.description!==null && typeof item.description!=='string')) return reply({},400);
         const description=item.description?.trim().slice(0,6000);
         if(description) {
-          statements.push(sql('INSERT INTO mercari_descriptions(url,description) VALUES(?,?) ON CONFLICT(url) DO UPDATE SET description=excluded.description',item.url,description));
+          statements.push(sql('INSERT INTO mercari_descriptions(url,description) VALUES(?,?) ON CONFLICT(url) DO UPDATE SET description=excluded.description WHERE description<>excluded.description',item.url,description));
           statements.push(sql('DELETE FROM mercari_description_jobs WHERE url=?',item.url));
         } else {
           statements.push(sql('INSERT INTO mercari_description_jobs(url,retry_at) VALUES(?,unixepoch()+3600) ON CONFLICT(url) DO UPDATE SET retry_at=excluded.retry_at',item.url));
@@ -418,23 +414,31 @@ export default {async fetch(req, env, ctx) {
     if (path === '/collector/results' && req.method === 'POST') {
       const {id,rows,posted={},catalogue={}} = await req.json();
       if (!Array.isArray(rows)) return reply({},400);
-      const insert = rows.map(([url,title]) => sql(`INSERT OR IGNORE INTO matches(watch_id,url,title,visible)
-        SELECT w.id,?,?,CASE WHEN w.shop='mercari' THEN 1 WHEN w.initialized=0 OR ?=1 THEN 2 ELSE 1 END FROM watches w
-        WHERE w.id=? AND w.active=1 AND (w.shop<>'mercari' OR ${freshMercari('?')})`,
-        url,title,catalogue[url]?.available===false?1:0,id,Number.isSafeInteger(posted[url]) ? posted[url] : null));
+      const candidates=JSON.stringify(rows.map(([url,title])=>[
+        url,title,catalogue[url]?.available===false?1:0,
+        Number.isSafeInteger(posted[url])?posted[url]:null
+      ]));
+      const insert=sql(`INSERT OR IGNORE INTO matches(watch_id,url,title,visible)
+        SELECT w.id,r.value->>0,r.value->>1,CASE WHEN w.shop='mercari' THEN 1
+          WHEN w.initialized=0 OR r.value->>2=1 THEN 2 ELSE 1 END
+        FROM watches w
+        LEFT JOIN mercari_sessions session ON session.watch_id=w.id
+        CROSS JOIN json_each(?) r
+        WHERE w.id=? AND w.active=1 AND (w.shop<>'mercari' OR
+          r.value->>3 BETWEEN MAX(unixepoch()-86400,session.started_at) AND unixepoch())`,candidates,id);
       const cards=rows.flatMap(([url])=>{
         const card=catalogue[url];
         if(typeof card?.available!=='boolean' || !/^https:\/\/order\.mandarake\.co\.jp\/order\/detailPage\/item\?itemCode=\d+$/.test(url)) return [];
         const image=typeof card.image==='string' && card.image.startsWith('https://img.mandarake.co.jp/') ? card.image : '';
-        const statements=[sql('INSERT INTO nakano_catalogue(url,available,image) VALUES(?,?,?) ON CONFLICT(url) DO UPDATE SET available=excluded.available,image=excluded.image',url,Number(card.available),image)];
+        const statements=[sql('INSERT INTO nakano_catalogue(url,available,image) VALUES(?,?,?) ON CONFLICT(url) DO UPDATE SET available=excluded.available,image=excluded.image WHERE nakano_catalogue.available IS NOT excluded.available OR nakano_catalogue.image IS NOT excluded.image',url,Number(card.available),image)];
         if(typeof card.description==='string' && card.description.trim()) {
           statements.push(sql('INSERT INTO nakano_descriptions(url,description) VALUES(?,?) ON CONFLICT(url) DO UPDATE SET description=excluded.description WHERE description<>excluded.description',url,card.description.trim().slice(0,6000)));
         }
         return statements;
       });
-      const times=rows.filter(([url])=>Number.isSafeInteger(posted[url]) && posted[url]>0 && posted[url]<=Date.now()/1000)
-        .map(([url])=>sql('INSERT OR IGNORE INTO listing_times(url,posted_at) VALUES(?,?)',url,posted[url]));
-      await env.DB.batch([...cards,...insert,...times,sql('UPDATE watches SET initialized=1 WHERE id=? AND active=1',id)]);
+      const times=sql(`INSERT OR IGNORE INTO listing_times(url,posted_at)
+        SELECT r.value->>0,r.value->>3 FROM json_each(?) r WHERE r.value->>3 BETWEEN 1 AND unixepoch()`,candidates);
+      await env.DB.batch([insert,times,...cards,sql('UPDATE watches SET initialized=1 WHERE id=? AND active=1 AND initialized=0',id)]);
       return reply({});
     }
     return reply({},404);
@@ -451,7 +455,7 @@ export default {async fetch(req, env, ctx) {
         if(!/^[\w-]{87}$/.test(keys.p256dh)||! /^[\w-]{22}$/.test(keys.auth)) return reply({},400);
         const device=await sql('SELECT owner FROM push_devices WHERE endpoint=?',endpoint).first();
         if(device.owner!==owner) return reply({},409);
-        await sql('INSERT OR REPLACE INTO push_keys VALUES(?,?,?)',endpoint,keys.p256dh,keys.auth).run();
+        await sql('INSERT INTO push_keys(endpoint,p256dh,auth) VALUES(?,?,?) ON CONFLICT(endpoint) DO UPDATE SET p256dh=excluded.p256dh,auth=excluded.auth WHERE push_keys.p256dh IS NOT excluded.p256dh OR push_keys.auth IS NOT excluded.auth',endpoint,keys.p256dh,keys.auth).run();
       }
       return reply({});
     }
@@ -491,9 +495,10 @@ export default {async fetch(req, env, ctx) {
       return reply(await readLists(env.DB,sql,owner));
     } catch(error) {
       console.error('Failed to read market lists',error);
-      if(databaseErrorReason(error)==='daily_read_limit') {
+      const reason=databaseErrorReason(error);
+      if(reason==='daily_read_limit' || reason==='daily_write_limit') {
         const day=86400000;
-        return reply({error:'daily_read_limit',retry_at:(Math.floor(Date.now()/day)+1)*day},503);
+        return reply({error:reason,retry_at:(Math.floor(Date.now()/day)+1)*day},503);
       }
       return reply({error:'lists_unavailable'},503);
     }

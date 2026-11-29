@@ -94,6 +94,7 @@ CREATE TABLE IF NOT EXISTS favorite_stock (
   PRIMARY KEY(owner,url), FOREIGN KEY(owner,url) REFERENCES favorites(owner,url) ON DELETE CASCADE
 );
 CREATE INDEX IF NOT EXISTS stock_by_url ON favorite_stock(url,checked_at);
+CREATE INDEX IF NOT EXISTS stock_due ON favorite_stock(checked_at,url);
 CREATE TABLE IF NOT EXISTS restock_push (
   id INTEGER PRIMARY KEY AUTOINCREMENT, endpoint TEXT NOT NULL REFERENCES push_devices(endpoint) ON DELETE CASCADE,
   owner TEXT NOT NULL,url TEXT NOT NULL,retry_after INTEGER NOT NULL DEFAULT 0,
@@ -123,6 +124,23 @@ CREATE TABLE IF NOT EXISTS mercari_descriptions (
 CREATE TABLE IF NOT EXISTS mercari_description_jobs (
   url TEXT PRIMARY KEY, retry_at INTEGER NOT NULL DEFAULT 0
 );
+
+CREATE INDEX IF NOT EXISTS mercari_description_due ON mercari_description_jobs(retry_at,url);
+CREATE TRIGGER IF NOT EXISTS enqueue_mercari_description AFTER INSERT ON matches
+WHEN NEW.visible=1 AND (SELECT shop FROM watches WHERE id=NEW.watch_id)='mercari'
+  AND NOT EXISTS(SELECT 1 FROM mercari_descriptions WHERE url=NEW.url)
+BEGIN
+  INSERT OR IGNORE INTO mercari_description_jobs(url,retry_at) VALUES(NEW.url,0);
+END;
+
+CREATE TABLE IF NOT EXISTS collector_migrations (name TEXT PRIMARY KEY);
+INSERT OR IGNORE INTO mercari_description_jobs(url,retry_at)
+SELECT DISTINCT m.url,0
+FROM watches w CROSS JOIN matches m ON m.watch_id=w.id
+WHERE w.shop='mercari' AND m.visible>0 AND m.visible=1 AND m.found_at>=unixepoch()-86400
+  AND NOT EXISTS(SELECT 1 FROM collector_migrations WHERE name='mercari-description-queue')
+  AND NOT EXISTS(SELECT 1 FROM mercari_descriptions WHERE url=m.url);
+INSERT OR IGNORE INTO collector_migrations(name) VALUES('mercari-description-queue');
 
 -- Start a ten-minute window when the first notification enters an empty queue.
 CREATE TABLE IF NOT EXISTS push_digest_schedule (
