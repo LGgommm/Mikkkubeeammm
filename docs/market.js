@@ -20,7 +20,7 @@ async function api(path, body, signal) {
     const error=Object.assign(Error('요청을 처리하지 못했어요 ('+response.status+').'),{status:response.status});
     if(path==='/state' && response.status===503) {
       const detail=await response.json().catch(()=>null);
-      if(detail?.error==='daily_read_limit' && Number.isFinite(detail.retry_at)) error.retryAt=detail.retry_at;
+      if(['daily_read_limit','daily_write_limit'].includes(detail?.error) && Number.isFinite(detail.retry_at)) error.retryAt=detail.retry_at;
     }
     throw error;
   }
@@ -663,7 +663,7 @@ async function refresh() {
       retryListsAt=error.retryAt;
       const reset=new Date(retryListsAt).toLocaleTimeString([],{hour:'numeric',minute:'2-digit'});
       const message=hasList?'마지막으로 불러온 목록을 표시 중이에요.':'서버 목록을 불러오지 못했어요.';
-      showListStatus(reset+' 재시도',message+' 서버 읽기 한도가 '+reset+'에 초기화돼요.');
+      showListStatus(reset+' 재시도',message+' 서버 사용량 한도가 '+reset+'에 초기화돼요.');
     } else {
       const reason=navigator.onLine?'연결 실패':'오프라인';
       showListStatus(reason+' · 다시 확인 중',hasList?'마지막으로 불러온 목록을 표시 중이에요.':'목록에 연결하지 못했어요. 다시 확인 중이에요.');
@@ -765,7 +765,7 @@ function scheduleRefresh() {
   if(document.hidden) return;
   async function poll() {
     await run();
-    const normalDelay=failedRefreshes ? Math.min(60000,2000 * 2 ** (Math.min(failedRefreshes,6)-1)) : 60000;
+    const normalDelay=failedRefreshes ? Math.min(60000,2000 * 2 ** (Math.min(failedRefreshes,6)-1)) : 120000;
     const delay=Math.max(normalDelay,retryListsAt-Date.now()+5000);
     if(generation===pollGeneration && !document.hidden) pollTimer=setTimeout(poll,delay);
   }
