@@ -87,6 +87,7 @@ async function closeSheet(sheet) {
   for(const name of ['--exit-opacity','--exit-transform','--exit-backdrop-opacity']) sheet.style.removeProperty(name);
 }
 const productDetails=new Map();
+const movingLists=new WeakMap();
 const mediaLoaders=new WeakMap();
 const mediaObserver=new IntersectionObserver(entries=>{
   for(const entry of entries) {
@@ -175,7 +176,41 @@ function product(row,listId) {
   layout.append(toggle,thumb,title,a,price,source,description);
   card.append(layout);
 
-  let layoutVersion=0, animations=[], pendingDescription;
+  let layoutVersion=0, animations=[], pendingDescription, reservedRow;
+  function releaseListSpace() {
+    if(!reservedRow) return;
+    movingLists.delete(reservedRow.parentElement);
+    reservedRow.style.removeProperty('--listing-height');
+    reservedRow.classList.remove('moving-row');
+    reservedRow=null;
+  }
+  function moveFollowingRows(row,fromHeight,toHeight,timing) {
+    const list=row?.parentElement;
+    const offset=fromHeight-toHeight;
+    if(!row?.nextElementSibling || !list || movingLists.has(list)) return;
+    const rowBottom=row.getBoundingClientRect().bottom;
+    if(offset>0 && (list.getBoundingClientRect().bottom-rowBottom<offset ||
+      document.documentElement.scrollHeight-window.innerHeight-window.scrollY<offset)) return;
+    const following=[];
+    const limit=window.innerHeight+Math.abs(offset)+240;
+    for(let item=row.nextElementSibling; item; item=item.nextElementSibling){
+      if(item.getBoundingClientRect().top>limit) break;
+      following.push(item);
+    }
+    if(!following.length) return;
+    reservedRow=row;
+    movingLists.set(list,card);
+    row.style.setProperty('--listing-height',toHeight+'px');
+    row.classList.add('moving-row');
+    const favorite=row.querySelector('.favorite-button');
+    if(favorite) following.push(favorite);
+    for(const element of following) {
+      animations.push(element.animate([
+        {transform:`translate3d(0,${offset}px,0)`},
+        {transform:'none'}
+      ],timing));
+    }
+  }
   function setDescription(update) {
     if(card.classList.contains('animating')) {
       const previous=pendingDescription;
@@ -188,6 +223,7 @@ function product(row,listId) {
     }
   }
   function finishLayout() {
+    releaseListSpace();
     card.classList.remove('animating');
     const update=pendingDescription;
     pendingDescription=undefined;
@@ -205,6 +241,7 @@ function product(row,listId) {
     const version=++layoutVersion;
     for(const animation of animations) animation.cancel();
     animations=[];
+    releaseListSpace();
     update();
     if(!canAnimate) {
       finishLayout();
@@ -213,11 +250,10 @@ function product(row,listId) {
 
     const toHeight=layout.getBoundingClientRect().height;
     const endPositions=targets.map(element=>element.getBoundingClientRect());
+    const timing=moveContents ? listingTransition : descriptionTransition;
     if(Math.abs(fromHeight-toHeight)>1) {
-      animations.push(card.animate(
-        [{height:fromHeight+'px'},{height:toHeight+'px'}],
-        moveContents ? listingTransition : descriptionTransition
-      ));
+      moveFollowingRows(card.parentElement,fromHeight,toHeight,timing);
+      animations.push(card.animate([{height:fromHeight+'px'},{height:toHeight+'px'}],timing));
     }
     for(const [index,element] of targets.entries()) {
       const before=positions[index],after=endPositions[index];

@@ -160,6 +160,9 @@ section:focus-visible {outline-offset:-2px}
   .products > li {content-visibility:auto;contain-intrinsic-block-size:auto 140px}
 }
 .products li + li::before {content:"";position:absolute;inset:0 16px auto;height:1px;background:var(--separator)}
+.products:has(> .moving-row) {overflow-anchor:none}
+.products > li.moving-row {height:var(--listing-height);content-visibility:visible;overflow-anchor:none}
+.moving-row > .listing-card {position:absolute;inset:0 0 auto}
 .listing-card.animating{overflow:hidden}
 .listing-card.animating .thumb{overflow:visible}
 .listing-card.animating .thumb img{will-change:transform}
