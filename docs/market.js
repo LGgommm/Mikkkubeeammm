@@ -324,7 +324,8 @@ function foldEditor() {
   editing.panel.inert=true;
   editing=null;
 }
-const priceLimit=1000000, priceStep=5000;
+const priceLimit=1000000, defaultSliderLimit=500000, priceStep=5000;
+let sliderLimit=defaultSliderLimit;
 const money=n=>n.toLocaleString('ko-KR');
 const priceInputs=[el('min-won'),el('max-won')];
 const priceRanges=[el('range-low'),el('range-high')];
@@ -338,13 +339,18 @@ function readPrices() {
 function validPrice(value) {
   return Number.isSafeInteger(value) && value>=0 && value<=priceLimit;
 }
+function setSliderLimit(upper) {
+  sliderLimit=validPrice(upper)?Math.max(defaultSliderLimit,Math.ceil(upper/priceStep)*priceStep):defaultSliderLimit;
+  for(const range of priceRanges) range.max=String(sliderLimit);
+}
 function syncRanges() {
+  for(const input of priceInputs) input.parentNode.dataset.value=input.value.slice(0,9);
   const values=readPrices();
   if(!values.every(validPrice) || values[0]>values[1]) return;
   for(const [i, range] of priceRanges.entries()) {
     range.value=String(values[i]);
     range.setAttribute('aria-valuetext',money(values[i])+'원');
-    range.parentNode.style.setProperty(i===0?'--lo':'--hi',(100*values[i]/priceLimit)+'%');
+    range.parentNode.style.setProperty(i===0?'--lo':'--hi',(100*Number(range.value)/sliderLimit)+'%');
   }
   priceRanges[0].style.zIndex=values[0]===values[1] && values[1]>0?'1':'';
 }
@@ -412,6 +418,7 @@ for(const [i,input] of priceInputs.entries()) {
   input.onblur=()=>{
     const value=readPrices()[i];
     if(validPrice(value)) input.value=money(value);
+    if(i===1 && validPrice(value) && value>=readPrices()[0]) setSliderLimit(value);
     syncRanges();
     void savePrice();
   };
@@ -428,8 +435,8 @@ for(const [i,range] of priceRanges.entries()) {
     const steps={ArrowLeft:-1,ArrowDown:-1,ArrowRight:1,ArrowUp:1,PageDown:-10,PageUp:10};
     if(!Object.hasOwn(steps,event.key) && event.key!=='Home' && event.key!=='End') return;
     event.preventDefault();
-    const value=event.key==='Home'?0:event.key==='End'?priceLimit:Number(range.value)+steps[event.key]*priceStep;
-    setRangePrice(i,Math.min(priceLimit,Math.max(0,value)));
+    const value=event.key==='Home'?0:event.key==='End'?sliderLimit:Number(range.value)+steps[event.key]*priceStep;
+    setRangePrice(i,Math.min(sliderLimit,Math.max(0,value)));
     void savePrice();
   };
 }
@@ -446,12 +453,13 @@ function editKeyword(keyword,rows,mode,panel,button,updateRows) {
   el('edit-shops').hidden=price;
   el('edit-prices').hidden=!price;
   restoreShopChoices(rows);
-  const persisted=[rows[0].min_krw??0,rows[0].max_krw??priceLimit];
+  const persisted=[rows[0].min_krw??0,rows[0].max_krw??defaultSliderLimit];
   const pending=pendingPrices.get(keyword);
   const initial=pending?.next??pending?.sending??persisted;
   editing.savedPrice=persisted;
   editing.legacyPrice=rows[0].min_yen!=null || rows[0].max_yen!=null;
   priceInputs.forEach((input,i)=>{input.value=money(initial[i]);});
+  setSliderLimit(initial[1]);
   el('editor-status').textContent=price && editing.legacyPrice?'기존 엔화 조건은 가격을 수정하면 원화로 바뀌어요.':'';
   syncRanges();
   void panel.offsetHeight;
