@@ -23,7 +23,7 @@
   darkAppearance.addEventListener('change', updateStatusBar);
 </script>
 <link rel="manifest" href="./manifest.json">
-<link rel="stylesheet" href="./market.css?v=35">
+<link rel="stylesheet" href="./market.css?v=fixed-tabs">
 <style>
   .feed-tools,#filter-dialog footer,.filter-range,.filter-choices {display:flex;align-items:center;gap:8px}
   .feed-tools {margin-left:auto}
@@ -78,10 +78,12 @@
   .watch-keyword { overflow-wrap:anywhere; }
   #keyword-dialog #word:focus { outline:none; box-shadow:none; }
   #keyword-title:focus {outline:none}
-  .page-track { display:flex; align-items:flex-start; overflow-x:auto; scroll-snap-type:x mandatory; overscroll-behavior-x:contain; scrollbar-width:none; min-height:32vh; }
-  .page-track::-webkit-scrollbar { display:none; }
-  .page-track > section { flex:0 0 100%; min-width:0; scroll-snap-align:start; scroll-snap-stop:always; }
-  .page-track > section[inert] { max-height:32vh; overflow:hidden; }
+  .page-track { flex:1; min-width:0; overflow:hidden; overflow:clip; touch-action:pan-y pinch-zoom; }
+  .page-strip { display:flex; align-items:flex-start; transform:translateX(calc(var(--page-offset, 0%) + var(--drag-offset, 0px))); transition:transform 220ms ease-out; }
+  .page-track.dragging .page-strip { transition:none; }
+  .page-strip > section { flex:0 0 100%; min-width:0; }
+  .page-strip > section[inert] { max-height:32vh; overflow:hidden; }
+  @media(prefers-reduced-motion:reduce) { .page-strip { transition:none; } }
 </style>
 <style>
   svg { stroke-linecap:round; stroke-linejoin:round; }
@@ -145,7 +147,7 @@
   <button type="button" role="tab" id="alerts-tab" aria-selected="true" aria-controls="alerts-panel"><svg width="24" height="24" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M18 8a6 6 0 0 0-12 0c0 6-2 7-2 8h16c0-1-2-2-2-8M10 20a2 2 0 0 0 4 0"/></svg><span>매물 알림</span></button>
   <button type="button" role="tab" id="stars-tab" aria-selected="false" aria-controls="stars-panel" tabindex="-1"><svg width="24" height="24" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M7 4h10a1 1 0 0 1 1 1v15l-6-4-6 4V5a1 1 0 0 1 1-1Z"/></svg><span>찜 목록</span></button>
 </nav>
-<div class="page-track">
+<div class="page-track"><div class="page-strip">
 <section id="alerts-panel" role="tabpanel" aria-labelledby="alerts-tab"><div class="heading"><h2 id="recent">최근 매물</h2><span class="feed-tools"><small id="status" role="status">목록 확인 중…</small><button id="feed-filter" class="ios-button ios-button--icon" type="button" aria-pressed="false" aria-haspopup="dialog" aria-controls="filter-dialog" aria-label="매물 필터" title="매물 필터"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true"><path d="M2 7h9m7 0h4M2 17h4m7 0h9"/><circle cx="14.5" cy="7" r="3.5"/><circle cx="9.5" cy="17" r="3.5"/></svg></button></span></div><ul class="products" id="hits"></ul></section>
 <section id="stars-panel" role="tabpanel" aria-labelledby="stars-tab" inert>
   <form id="favorite-link-form" class="favorite-link-card">
@@ -160,7 +162,7 @@
   <small id="stars-load-status" class="list-load-status" role="status" hidden></small>
   <ul class="products" id="stars"></ul>
 </section>
-</div>
+</div></div>
 <dialog class="app-sheet" id="filter-dialog" aria-labelledby="filter-title">
   <button type="button" class="sheet-grabber" aria-label="시트 크게 보기" aria-expanded="false"></button>
   <header>
@@ -307,19 +309,23 @@
     else { setMenu(false); trigger.focus(); }
   });
   const track = document.querySelector('.page-track');
+  const strip = track.querySelector('.page-strip');
   const tabs = Array.from(document.querySelectorAll('.page-tabs button'));
+  let activePage = 0, gesture;
   function markPage(index) {
     tabs.forEach((tab, i) => {
       const selected = i === index;
       tab.setAttribute('aria-selected', String(selected));
       tab.tabIndex = selected ? 0 : -1;
-      track.children[i].inert = !selected;
+      strip.children[i].inert = !selected;
     });
   }
   function showPage(index) {
-    track.scrollTo({left: index * track.clientWidth, behavior: 'instant'});
+    const changed = index !== activePage;
+    activePage = index;
+    track.style.setProperty('--page-offset', -100 * index + '%');
     markPage(index);
-    window.scrollTo(0, 0);
+    if (changed) window.scrollTo(0, 0);
   }
   tabs.forEach((tab, index) => {
     tab.addEventListener('click', () => showPage(index));
@@ -332,8 +338,39 @@
       tabs[next].focus();
     });
   });
-  track.addEventListener('scroll', () => {
-    markPage(track.scrollLeft >= track.clientWidth / 2 ? 1 : 0);
-  }, {passive:true});
+  track.addEventListener('pointerdown', event => {
+    if (event.pointerType === 'mouse' || !event.isPrimary || event.target.closest('input,select,textarea,label')) return;
+    gesture = { id:event.pointerId, x:event.clientX, y:event.clientY, dragging:false, offset:0 };
+  });
+  track.addEventListener('pointermove', event => {
+    if (gesture?.id !== event.pointerId) return;
+    const dx = event.clientX - gesture.x;
+    const dy = event.clientY - gesture.y;
+    if (!gesture.dragging) {
+      if (Math.abs(dy) > 8 && Math.abs(dy) >= Math.abs(dx)) {
+        gesture = undefined;
+        return;
+      }
+      if (Math.abs(dx) < 8 || Math.abs(dx) < Math.abs(dy) * 1.2) return;
+      track.setPointerCapture(event.pointerId);
+      gesture.dragging = true;
+      track.classList.add('dragging');
+    }
+    const width = track.clientWidth;
+    gesture.offset = activePage === 0 ? Math.max(-width, Math.min(0, dx)) : Math.min(width, Math.max(0, dx));
+    track.style.setProperty('--drag-offset', gesture.offset + 'px');
+  });
+  function finishSwipe(event) {
+    if (gesture?.id !== event.pointerId) return;
+    const { dragging, offset } = gesture;
+    gesture = undefined;
+    if (!dragging) return;
+    const threshold = Math.min(56, track.clientWidth * 0.22);
+    const next = event.type === 'pointerup' && Math.abs(offset) >= threshold ? 1 - activePage : activePage;
+    track.classList.remove('dragging');
+    track.style.removeProperty('--drag-offset');
+    showPage(next);
+  }
+  for (const type of ['pointerup','pointercancel','lostpointercapture']) track.addEventListener(type, finishSwipe);
 </script>
 </body></html>

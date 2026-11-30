@@ -39,14 +39,20 @@
   }
 }
 *{box-sizing:border-box}
+html {overscroll-behavior-x:none}
 body {
   max-width: 650px;
+  min-height:100vh;
+  min-height:100dvh;
+  display:flex;
+  flex-direction:column;
   margin: 0 auto;
   padding: max(10px, env(safe-area-inset-top)) max(var(--gutter), env(safe-area-inset-right)) calc(96px + env(safe-area-inset-bottom)) max(var(--gutter), env(safe-area-inset-left));
   background: var(--bg);
   color: var(--ink);
   font: 17px / 1.35 var(--system-font);
 }
+body > main {flex:1;display:flex;flex-direction:column;min-width:0}
 .app-toolbar {display:flex;align-items:center;justify-content:space-between;gap:8px;margin:2px 0 14px}
 .app-actions {display:flex;gap:8px}
 h1 {font-size:34px;line-height:1.2;letter-spacing:-.75px;margin:0 0 20px;font-weight:700}
@@ -81,6 +87,13 @@ h1 {font-size:34px;line-height:1.2;letter-spacing:-.75px;margin:0 0 20px;font-we
   border-radius:999px;
   display:grid;
   grid-template-columns:repeat(2,minmax(0,1fr));
+}
+@supports (height:100dvh) {
+  .page-tabs {
+    top:calc(100dvh - env(safe-area-inset-bottom) - 10px);
+    bottom:auto;
+    transform:translateY(-100%);
+  }
 }
 .page-tabs button {
   min-height:54px;
