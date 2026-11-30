@@ -318,45 +318,121 @@ function restoreShopChoices(rows) {
 }
 function foldEditor() {
   if(!editing) return;
+  if(editing.mode==='price') savePrice();
   editing.button.setAttribute('aria-expanded','false');
   editing.panel.classList.remove('expanded');
   editing.panel.inert=true;
   editing=null;
 }
-const priceLimit=1000000;
+const priceLimit=1000000, priceStep=5000;
 const money=n=>n.toLocaleString('ko-KR');
-function amount(id) {
-  const raw=el(id).value.replaceAll(',','').trim();
-  return /^\d+$/.test(raw)?Number(raw):NaN;
+const priceInputs=[el('min-won'),el('max-won')];
+const priceRanges=[el('range-low'),el('range-high')];
+const pendingPrices=new Map();
+function readPrices() {
+  return priceInputs.map(input=>{
+    const raw=input.value.replaceAll(',','').trim();
+    return /^\d+$/.test(raw)?Number(raw):NaN;
+  });
+}
+function validPrice(value) {
+  return Number.isSafeInteger(value) && value>=0 && value<=priceLimit;
 }
 function syncRanges() {
-  const a=el('range-low'), b=el('range-high');
-  const min=amount('min-won'), max=amount('max-won');
-  if(Number.isFinite(min)) a.value=String(min);
-  if(Number.isFinite(max)) b.value=String(max);
-  a.parentNode.style.setProperty('--lo',(100*a.value/priceLimit)+'%');
-  a.parentNode.style.setProperty('--hi',(100*b.value/priceLimit)+'%');
-  a.style.zIndex=Number(a.value)===Number(b.value) && Number(b.value)>0?'1':'';
-  for(const id of ['min-won','max-won']) el(id).style.width=Math.max(2,el(id).value.length+.5)+'ch';
+  const values=readPrices();
+  if(!values.every(validPrice) || values[0]>values[1]) return;
+  for(const [i, range] of priceRanges.entries()) {
+    range.value=String(values[i]);
+    range.setAttribute('aria-valuetext',money(values[i])+'원');
+    range.parentNode.style.setProperty(i===0?'--lo':'--hi',(100*values[i]/priceLimit)+'%');
+  }
+  priceRanges[0].style.zIndex=values[0]===values[1] && values[1]>0?'1':'';
 }
-for(const id of ['min-won','max-won']) {
-  const input=el(id);
-  input.onfocus=()=>{input.value=input.value.replaceAll(',','');input.select();};
+function samePrice(a,b) {
+  return a && b && a[0]===b[0] && a[1]===b[1];
+}
+function priceMessage(keyword,message) {
+  const status=editing?.keyword===keyword && editing.mode==='price'?'editor-status':'watch-feedback';
+  el(status).textContent=message;
+}
+async function savePrice() {
+  const editor=editing;
+  if(editor?.mode!=='price') return;
+  const {keyword}=editor;
+  const values=readPrices();
+  if(!values.every(validPrice) || values[0]>values[1]){
+    priceMessage(keyword,values.every(validPrice)?'최소 가격은 최대 가격 이하여야 해요.':'0원부터 1,000,000원까지 입력해 주세요.');
+    return;
+  }
+  const pending=pendingPrices.get(keyword);
+  if(pending){
+    pending.next=samePrice(values,pending.sending)?null:values;
+    return;
+  }
+  if(samePrice(values,editor.savedPrice)) {
+    if(!editor.legacyPrice) priceMessage(keyword,'');
+    return;
+  }
+  const task={next:values,sending:null};
+  pendingPrices.set(keyword,task);
+  let saved=false;
+  try {
+    while(task.next){
+      const value=task.sending=task.next;
+      task.next=null;
+      priceMessage(keyword,'가격 반영 중…');
+      await api('/keyword-price',{keyword,min:value[0],max:value[1],currency:'KRW'},AbortSignal.timeout(15000));
+      for(const row of editor.rows) [row.min_krw,row.max_krw]=value;
+      if(editing?.keyword===keyword){
+        editing.savedPrice=value;
+        editing.legacyPrice=false;
+      }
+      saved=true;
+    }
+    priceMessage(keyword,'가격을 반영했어요.');
+  } catch {
+    priceMessage(keyword,'가격을 반영하지 못했어요. 다시 수정해 주세요.');
+  } finally {
+    pendingPrices.delete(keyword);
+    if(saved) void run();
+  }
+}
+function setRangePrice(index,value) {
+  const prices=readPrices();
+  const other=prices[1-index];
+  const limit=validPrice(other)?other:Number(priceRanges[1-index].value);
+  const price=index===0?Math.min(value,limit):Math.max(value,limit);
+  priceInputs[index].value=money(price);
+  priceRanges[index].value=String(price);
+  syncRanges();
+}
+for(const [i,input] of priceInputs.entries()) {
+  input.onfocus=()=>input.select();
   input.oninput=syncRanges;
-  input.onblur=()=>{const n=amount(id);if(Number.isSafeInteger(n)) input.value=money(n);syncRanges();};
+  input.onblur=()=>{
+    const value=readPrices()[i];
+    if(validPrice(value)) input.value=money(value);
+    syncRanges();
+    void savePrice();
+  };
+  input.onkeydown=event=>{
+    if(event.key!=='Enter' || event.isComposing) return;
+    event.preventDefault();
+    input.blur();
+  };
 }
-el('range-low').oninput=event=>{
-  const ceiling=amount('max-won');
-  const n=Math.min(+event.target.value,Number.isFinite(ceiling)?Math.floor(ceiling/5000)*5000:priceLimit);
-  el('min-won').value=money(Math.max(0,n));
-  syncRanges();
-};
-el('range-high').oninput=event=>{
-  const floor=amount('min-won');
-  const n=Math.max(+event.target.value,Number.isFinite(floor)?Math.ceil(floor/5000)*5000:0);
-  el('max-won').value=money(Math.min(priceLimit,n));
-  syncRanges();
-};
+for(const [i,range] of priceRanges.entries()) {
+  range.oninput=()=>setRangePrice(i,Math.round(Number(range.value)/priceStep)*priceStep);
+  range.onchange=savePrice;
+  range.onkeydown=event=>{
+    const steps={ArrowLeft:-1,ArrowDown:-1,ArrowRight:1,ArrowUp:1,PageDown:-10,PageUp:10};
+    if(!Object.hasOwn(steps,event.key) && event.key!=='Home' && event.key!=='End') return;
+    event.preventDefault();
+    const value=event.key==='Home'?0:event.key==='End'?priceLimit:Number(range.value)+steps[event.key]*priceStep;
+    setRangePrice(i,Math.min(priceLimit,Math.max(0,value)));
+    void savePrice();
+  };
+}
 function editKeyword(keyword,rows,mode,panel,button,updateRows) {
   if(pendingShopSave) return;
   const same=editing?.button===button;
@@ -369,17 +445,18 @@ function editKeyword(keyword,rows,mode,panel,button,updateRows) {
   const price=mode==='price';
   el('edit-shops').hidden=price;
   el('edit-prices').hidden=!price;
-  el('price-actions').hidden=!price;
   restoreShopChoices(rows);
-  el('min-won').value=money(rows[0].min_krw??0);
-  el('max-won').value=money(rows[0].max_krw??priceLimit);
-  const legacy=rows[0].min_yen!=null || rows[0].max_yen!=null;
-  el('editor-status').textContent=price && legacy?'기존 조건: '+(rows[0].min_yen??0)+' ~ '+(rows[0].max_yen??'제한 없음')+'엔. 저장하면 원화 조건으로 바뀌어요.':'';
+  const persisted=[rows[0].min_krw??0,rows[0].max_krw??priceLimit];
+  const pending=pendingPrices.get(keyword);
+  const initial=pending?.next??pending?.sending??persisted;
+  editing.savedPrice=persisted;
+  editing.legacyPrice=rows[0].min_yen!=null || rows[0].max_yen!=null;
+  priceInputs.forEach((input,i)=>{input.value=money(initial[i]);});
+  el('editor-status').textContent=price && editing.legacyPrice?'기존 엔화 조건은 가격을 수정하면 원화로 바뀌어요.':'';
   syncRanges();
   void panel.offsetHeight;
   panel.classList.add('expanded');
 }
-el('editor-cancel').onclick=foldEditor;
 el('keyword-dialog').addEventListener('close',()=>{
   foldEditor();
   el('editor-parking').append(form);
@@ -418,23 +495,7 @@ el('edit-shops').onchange=async ()=>{
   if(pendingShopSave===editor && editing===editor)
     status.textContent='상점을 변경했어요. 선택 목록을 다시 불러오는 중이에요.';
 };
-form.onsubmit=async event=>{
-  event.preventDefault();
-  const editor=editing;
-  if(editor?.mode!=='price') return;
-  const save=form.querySelector('button[type="submit"]');
-  if(save.disabled) return;
-  save.disabled=true;
-  try {
-    const min=amount('min-won'), max=amount('max-won');
-    if(![min,max].every(n=>Number.isSafeInteger(n)&&n>=0&&n<=priceLimit)) throw Error('0원부터 1,000,000원 사이의 금액을 입력해 주세요.');
-    if(min>max) throw Error('최대 가격은 최소 가격 이상이어야 해요.');
-    await api('/keyword-price',{keyword:editor.keyword,min,max,currency:'KRW'});
-    if(editing===editor) foldEditor();
-    await run();
-  } catch(e){if(editing===editor) el('editor-status').textContent=e.message;}
-  finally {save.disabled=false;}
-};
+form.onsubmit=event=>{event.preventDefault();void savePrice();};
 function watchCard([keyword, rows]) {
   const logos=document.createElement('span');
   logos.className='watch-logos';
