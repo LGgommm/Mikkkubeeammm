@@ -23,15 +23,15 @@
   darkAppearance.addEventListener('change', updateStatusBar);
 </script>
 <link rel="manifest" href="./manifest.json">
-<link rel="stylesheet" href="./market.css?v=fixed-tabs">
+<link rel="stylesheet" href="./market.css?v=smooth-motion">
 <style>
   .feed-tools,#filter-dialog footer,.filter-range,.filter-choices {display:flex;align-items:center;gap:8px}
   .feed-tools {margin-left:auto}
   .filter-section {margin-top:9px;border-radius:18px;background:var(--fill);overflow:hidden}
   .filter-section>button {display:flex;align-items:center;justify-content:space-between;width:100%;padding:10px 14px;color:var(--ink);background:transparent;font-weight:600;text-align:start}
-  .filter-section>button::after {content:'';width:7px;height:7px;border:solid var(--sub);border-width:0 2px 2px 0;transform:rotate(45deg);transition:transform .18s}
+  .filter-section>button::after {content:'';width:7px;height:7px;border:solid var(--sub);border-width:0 2px 2px 0;transform:rotate(45deg);transition:transform 280ms var(--motion-ease)}
   .filter-section>button[aria-expanded=true]::after {transform:rotate(225deg)}
-  .filter-panel {display:grid;grid-template-rows:0fr;transition:grid-template-rows .2s ease}
+  .filter-panel {display:grid;grid-template-rows:0fr;transition:grid-template-rows 300ms var(--motion-ease)}
   .filter-panel:not([inert]) {grid-template-rows:1fr}
   .filter-panel>div {min-height:0;overflow:hidden}
   .filter-panel .filter-range,.filter-panel .filter-choices {padding:2px 12px 12px}
@@ -51,19 +51,7 @@
   .list-load-status {display:block;margin:8px 4px;color:var(--sub)}
   .alert-settings {margin-top:14px;padding-top:10px;border-top:1px solid var(--separator)}
   #reset-alerts-status:not(:empty) {display:block;margin:6px 4px;color:var(--sub)}
-  @media (prefers-reduced-motion: no-preference) {
-    #keyword-dialog[open] { animation: keyword-enter 200ms ease-out; }
-    #keyword-dialog[open]::backdrop { animation: keyword-dim 200ms ease-out; }
-    #keyword-dialog[open].closing { animation:keyword-exit 160ms ease-in both; }
-    #keyword-dialog[open].closing::backdrop { animation:keyword-undim 160ms ease-in both; }
-    @keyframes keyword-exit { to { opacity:0; transform:translateY(28px); } }
-    @keyframes keyword-undim { to { opacity:0; } }
-    @keyframes keyword-enter {
-      from { opacity:0; transform:translateY(28px); }
-      to { opacity:1; transform:translateY(0); }
-    }
-    @keyframes keyword-dim { from { opacity:0; } to { opacity:1; } }
-  }
+  #keyword-dialog { --sheet-enter-time:300ms; }
   #keyword-dialog > header { margin-bottom:8px; }
   #keyword-dialog > header h2 { font-size:20px; }
   #close-keywords { grid-column:3; grid-row:1; justify-self:end; padding-inline:10px; font-size:13px; white-space:nowrap; }
@@ -79,7 +67,7 @@
   #keyword-dialog #word:focus { outline:none; box-shadow:none; }
   #keyword-title:focus {outline:none}
   .page-track { flex:1; min-width:0; overflow:hidden; overflow:clip; touch-action:pan-y pinch-zoom; }
-  .page-strip { display:flex; align-items:flex-start; transform:translateX(calc(var(--page-offset, 0%) + var(--drag-offset, 0px))); transition:transform 220ms ease-out; }
+  .page-strip { display:flex; align-items:flex-start; transform:translateX(calc(var(--page-offset, 0%) + var(--drag-offset, 0px))); transition:transform 320ms var(--motion-ease); }
   .page-track.dragging .page-strip { transition:none; }
   .page-strip > section { flex:0 0 100%; min-width:0; }
   .page-strip > section[inert] { max-height:32vh; overflow:hidden; }
@@ -105,7 +93,9 @@
   .store-icon { flex:none; width:24px; height:24px; object-fit:contain; border-radius:6px; }
   :is(#shop-menu,#edit-shops,#filter-shops) input[type="checkbox"] { appearance:auto; flex:none; min-height:0; width:18px; height:18px; margin:0 0 0 auto; accent-color:var(--blue); }
   @media (prefers-reduced-motion:no-preference) {
-    #shop-menu:not([hidden]) { animation:shop-appear 150ms ease-out; transform-origin:top left; }
+    #shop-menu:not([hidden]) { animation:shop-appear 250ms var(--motion-ease) both; transform-origin:top left; }
+    #shop-menu:not([hidden]).closing { animation:shop-disappear 250ms var(--motion-ease) both; pointer-events:none; }
+    @keyframes shop-disappear { to {opacity:0; transform:translateY(-3px) scale(.97);} }
     @keyframes shop-appear { from { opacity:0; transform:translateY(-3px) scale(.97); } to { opacity:1; transform:none; } }
   }
 </style>
@@ -114,7 +104,7 @@
   .watch-actions .ios-button { width:38px; height:38px; min-height:38px; background:var(--card); }
   .watch-actions svg { width:17px; height:17px; }
   .watch-options { grid-column:1 / -1; display:flex; flex-wrap:wrap; gap:5px; }
-  .watch-panel { grid-column:1/-1; display:grid; grid-template-rows:0fr; transition:grid-template-rows .2s ease; }
+  .watch-panel { grid-column:1/-1; display:grid; grid-template-rows:0fr; transition:grid-template-rows 300ms var(--motion-ease); }
   .watch-panel.expanded { grid-template-rows:1fr; }
   .panel-body { overflow:hidden; min-height:0; }
   #keyword-dialog #editor-form { display:grid; margin:0; padding:4px 0; gap:6px; }
@@ -233,7 +223,7 @@
   </form>
 </div>
 </main>
-<script src="./config.js"></script><script src="./market.js?v=price-range-50"></script>
+<script src="./config.js"></script><script src="./market.js?v=smooth-motion"></script>
 <script>
   for(const bar of document.querySelectorAll('.filter-section>button')) {
     const panel=document.getElementById(bar.getAttribute('aria-controls'));
@@ -247,11 +237,20 @@
   }
   for (const sheet of document.querySelectorAll('.app-sheet')) {
     const grabber = sheet.querySelector('.sheet-grabber');
-    let startY, dragged = false;
+    let startY, dragged = false, sizeAnimation;
     function resize(expanded) {
+      const previousHeight=sheet.getBoundingClientRect().height;
+      sizeAnimation?.cancel();
       sheet.classList.toggle('sheet-expanded', expanded);
       grabber.setAttribute('aria-expanded', String(expanded));
       grabber.setAttribute('aria-label', expanded ? '시트 줄이기' : '시트 크게 보기');
+      const nextHeight=sheet.getBoundingClientRect().height;
+      if(sheet.open && !reduceListingMotion.matches && Math.abs(previousHeight-nextHeight)>1) {
+        sizeAnimation=sheet.animate(
+          [previousHeight,nextHeight].map(height=>({height:height+'px',maxHeight:height+'px'})),
+          {duration:330,easing:motionEase}
+        );
+      }
     }
     grabber.addEventListener('click', event => {
       if (dragged && event.detail) return;
@@ -271,10 +270,14 @@
       else sheet.querySelector('.sheet-close').click();
     });
     sheet.addEventListener('close', () => resize(false));
+    if(sheet.id!=='keyword-dialog') sheet.addEventListener('cancel', event => {
+      event.preventDefault();
+      void closeSheet(sheet);
+    });
   }
   const settingsDialog = document.getElementById('settings-dialog');
   document.getElementById('open-settings').onclick = () => settingsDialog.showModal();
-  document.getElementById('close-settings').onclick = () => settingsDialog.close();
+  document.getElementById('close-settings').onclick = () => closeSheet(settingsDialog);
 
   const viewport = window.visualViewport;
   function updateSheetPosition() {
@@ -288,9 +291,23 @@
   const shopMenu = document.getElementById('shop-menu');
   const trigger = document.getElementById('shop-trigger');
   const submitKeyword = document.querySelector('#form button[type="submit"]');
-  function setMenu(open) {
-    shopMenu.hidden = !open;
+  async function setMenu(open) {
     trigger.setAttribute('aria-expanded', String(open));
+    if(open) {
+      shopMenu.classList.remove('closing');
+      shopMenu.hidden=false;
+      shopMenu.inert=false;
+      return;
+    }
+    if(shopMenu.hidden || shopMenu.classList.contains('closing')) return;
+    shopMenu.inert=true;
+    shopMenu.classList.add('closing');
+    const exit=shopMenu.getAnimations().find(animation=>animation.animationName==='shop-disappear');
+    if(exit) await exit.finished.catch(()=>{});
+    if(trigger.getAttribute('aria-expanded')==='false') {
+      shopMenu.hidden=true;
+      shopMenu.classList.remove('closing');
+    }
   }
   function showSelection() {
     const names = Array.from(shopMenu.querySelectorAll('input:checked'), box => box.labels[0].querySelector('.store-name').textContent);
@@ -299,25 +316,20 @@
   }
   showSelection();
   shopMenu.addEventListener('change', showSelection);
-  trigger.addEventListener('click', () => setMenu(shopMenu.hidden));
+  trigger.addEventListener('click', () => setMenu(trigger.getAttribute('aria-expanded')==='false'));
   document.addEventListener('pointerdown', event => {
     if (!shopMenu.hidden && !shopMenu.contains(event.target) && !trigger.contains(event.target)) setMenu(false);
   });
   const keywordDialog = document.getElementById('keyword-dialog');
   document.getElementById('add-keyword').addEventListener('click', () => keywordDialog.showModal());
-  async function closeKeywords() {
-    if (!keywordDialog.open || keywordDialog.classList.contains('closing')) return;
-    setMenu(false);
-    keywordDialog.classList.add('closing');
-    const exit = keywordDialog.getAnimations().find(animation => animation.animationName === 'keyword-exit');
-    if (exit) await exit.finished.catch(() => {});
-    keywordDialog.close();
-    keywordDialog.classList.remove('closing');
+  function closeKeywords() {
+    void setMenu(false);
+    return closeSheet(keywordDialog);
   }
   document.getElementById('close-keywords').addEventListener('click', closeKeywords);
   keywordDialog.addEventListener('cancel', event => {
     event.preventDefault();
-    if (shopMenu.hidden) closeKeywords();
+    if (trigger.getAttribute('aria-expanded')==='false') closeKeywords();
     else { setMenu(false); trigger.focus(); }
   });
   const track = document.querySelector('.page-track');
@@ -376,21 +388,26 @@
         gesture = undefined;
         return;
       }
+      const transform=getComputedStyle(strip).transform;
+      gesture.width=track.clientWidth;
+      gesture.startOffset=(transform==='none'?0:new DOMMatrixReadOnly(transform).m41)+activePage*gesture.width;
       gesture.dragging = true;
       track.classList.add('dragging');
     }
     if (event.cancelable) event.preventDefault();
-    const width = track.clientWidth;
-    gesture.offset = activePage === 0 ? Math.max(-width, Math.min(0, dx)) : Math.min(width, Math.max(0, dx));
+    const width=gesture.width;
+    gesture.travel=dx;
+    const distance=gesture.startOffset+dx;
+    gesture.offset = activePage === 0 ? Math.max(-width, Math.min(0, distance)) : Math.min(width, Math.max(0, distance));
     track.style.setProperty('--drag-offset', gesture.offset + 'px');
   }, {passive:false});
   function finishSwipe(complete) {
     if (!gesture) return;
-    const { dragging, offset } = gesture;
+    const { dragging, travel } = gesture;
     gesture = undefined;
     if (!dragging) return;
     const threshold = Math.min(48, track.clientWidth * 0.15);
-    const next = complete && Math.abs(offset) >= threshold ? 1 - activePage : activePage;
+    const next = complete && (activePage===0 ? -travel : travel) >= threshold ? 1 - activePage : activePage;
     track.classList.remove('dragging');
     track.style.removeProperty('--drag-offset');
     if (next !== activePage) showPage(next);

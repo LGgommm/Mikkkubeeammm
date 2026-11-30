@@ -17,6 +17,7 @@
   --glass-shadow: rgb(28 39 63 / 15%);
   --selection: rgb(118 118 128 / 12%);
   --gutter: 16px;
+  --motion-ease: cubic-bezier(.22,.75,.25,1);
   --system-font: -apple-system, BlinkMacSystemFont, system-ui, "Apple SD Gothic Neo", sans-serif;
 }
 @media (prefers-color-scheme: dark) {
@@ -147,7 +148,7 @@ button,summary{cursor:pointer}button{color:var(--blue)}[hidden]{display:none!imp
 .ios-button--prominent {background:var(--solid-blue);color:#fff}
 .ios-button:active:not(:disabled) {filter:brightness(.9)}
 .ios-button:disabled,.app-toolbar button:disabled {opacity:.48;cursor:default}
-@media(prefers-reduced-motion:no-preference){#reload:disabled svg{animation:spin .8s linear infinite}@keyframes spin{to{transform:rotate(360deg)}}}
+@media(prefers-reduced-motion:no-preference){#reload:disabled svg{animation:spin .9s linear infinite}@keyframes spin{to{transform:rotate(360deg)}}}
 .heading{display:flex;align-items:center;justify-content:space-between;gap:10px;margin:0 4px 10px}
 h2{font-size:17px;margin:0;color:var(--sub)}
 small,.source{color:var(--sub);font-size:12px}
@@ -241,8 +242,17 @@ form+small,#push-status,#backup-status{display:block;margin:8px 0}#watches{paddi
 #settings-dialog details details {background:var(--card)}
 #settings-dialog button:not(.sheet-close) {margin:3px 0}
 @media (prefers-reduced-motion:no-preference) {
-  .app-sheet[open] {animation:sheet-enter .23s ease-out}
-  @keyframes sheet-enter {from {opacity:0;transform:translateY(32px)} to {opacity:1;transform:translateY(0)}}
+  .app-sheet[open] {animation:sheet-enter var(--sheet-enter-time,330ms) var(--motion-ease) both}
+  .app-sheet[open]::backdrop {animation:sheet-dim var(--sheet-enter-time,330ms) var(--motion-ease) both}
+  .app-sheet[open].closing {animation:sheet-exit 260ms var(--motion-ease) both;pointer-events:none}
+  .app-sheet[open].closing::backdrop {animation:sheet-undim 260ms var(--motion-ease) both}
+  @keyframes sheet-enter {from {opacity:0; transform:translate3d(0,20px,0)}}
+  @keyframes sheet-dim {from {opacity:0}}
+  @keyframes sheet-exit {
+    from {opacity:var(--exit-opacity,1); transform:var(--exit-transform,none)}
+    to {opacity:0; transform:translate3d(0,20px,0)}
+  }
+  @keyframes sheet-undim {from {opacity:var(--exit-backdrop-opacity,1)} to {opacity:0}}
 }
 
 @media (min-width:768px) and (min-height:600px) {

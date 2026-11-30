@@ -68,8 +68,24 @@ function updateListingAge(time) {
 }
 const expandedProducts=new Set();
 const reduceListingMotion=matchMedia('(prefers-reduced-motion: reduce)');
-const listingTransition={duration:420,easing:'cubic-bezier(.25,.65,.35,1)'};
-const descriptionTransition={duration:200,easing:'ease-out'};
+const motionEase=getComputedStyle(document.documentElement).getPropertyValue('--motion-ease').trim() || 'ease-out';
+const listingTransition={duration:520,easing:motionEase};
+const descriptionTransition={duration:300,easing:motionEase};
+async function closeSheet(sheet) {
+  if(!sheet.open || sheet.classList.contains('closing')) return;
+  const start=getComputedStyle(sheet);
+  const opacity=start.opacity, transform=start.transform;
+  const backdropOpacity=getComputedStyle(sheet,'::backdrop').opacity;
+  sheet.style.setProperty('--exit-opacity',opacity);
+  sheet.style.setProperty('--exit-transform',transform);
+  sheet.style.setProperty('--exit-backdrop-opacity',backdropOpacity);
+  sheet.classList.add('closing');
+  const exit=sheet.getAnimations().find(animation=>animation.animationName==='sheet-exit');
+  if(exit) await exit.finished.catch(()=>{});
+  sheet.close();
+  sheet.classList.remove('closing');
+  for(const name of ['--exit-opacity','--exit-transform','--exit-backdrop-opacity']) sheet.style.removeProperty(name);
+}
 const productDetails=new Map();
 const mediaLoaders=new WeakMap();
 const mediaObserver=new IntersectionObserver(entries=>{
@@ -159,7 +175,7 @@ function product(row,listId) {
   layout.append(toggle,thumb,title,a,price,source,description);
   card.append(layout);
 
-  let heightAnimation, movements=[], pendingDescription;
+  let layoutVersion=0, animations=[], pendingDescription;
   function setDescription(update) {
     if(card.classList.contains('animating')) {
       const previous=pendingDescription;
@@ -185,14 +201,10 @@ function product(row,listId) {
       ? [image?.naturalWidth ? image : null,title,price,source].filter(Boolean)
       : [];
     const positions=targets.map(element=>element.getBoundingClientRect());
-    const fromHeight=canAnimate ? card.offsetHeight : 0;
-
-    heightAnimation?.cancel();
-    heightAnimation=undefined;
-    if(moveContents || !canAnimate) {
-      movements.forEach(animation=>animation.cancel());
-      movements=[];
-    }
+    const fromHeight=canAnimate ? card.getBoundingClientRect().height : 0;
+    const version=++layoutVersion;
+    for(const animation of animations) animation.cancel();
+    animations=[];
     update();
     if(!canAnimate) {
       finishLayout();
@@ -202,32 +214,32 @@ function product(row,listId) {
     const toHeight=layout.getBoundingClientRect().height;
     const endPositions=targets.map(element=>element.getBoundingClientRect());
     if(Math.abs(fromHeight-toHeight)>1) {
-      card.classList.add('animating');
-      const animation=card.animate(
+      animations.push(card.animate(
         [{height:fromHeight+'px'},{height:toHeight+'px'}],
         moveContents ? listingTransition : descriptionTransition
-      );
-      heightAnimation=animation;
-      animation.onfinish=()=>{
-        if(heightAnimation===animation) {
-          heightAnimation=undefined;
-          finishLayout();
-        }
-      };
-    } else {
-      finishLayout();
+      ));
     }
-
     for(const [index,element] of targets.entries()) {
       const before=positions[index],after=endPositions[index];
-      if(!after.width || !after.height) continue;
+      if(!before.width || !before.height || !after.width || !after.height) continue;
       const dx=before.left-after.left,dy=before.top-after.top;
       const scale=element===image ? ` scale(${before.width/after.width},${before.height/after.height})` : '';
-      movements.push(element.animate([
+      animations.push(element.animate([
         {transformOrigin:'top left',transform:`translate3d(${dx}px,${dy}px,0)${scale}`},
         {transformOrigin:'top left',transform:'none'}
       ],listingTransition));
     }
+    if(!animations.length) {
+      finishLayout();
+      return;
+    }
+    card.classList.add('animating');
+    Promise.allSettled(animations.map(animation=>animation.finished)).then(()=>{
+      if(version===layoutVersion) {
+        animations=[];
+        finishLayout();
+      }
+    });
   }
 
   let loading=false, detailRetry;
@@ -649,9 +661,9 @@ function showChoices(){
 }
 if(el('feed-filter')) {
 el('feed-filter').onclick=()=>{showChoices();el('filter-dialog').showModal();};
-el('filter-close').onclick=()=>el('filter-dialog').close();
+el('filter-close').onclick=()=>closeSheet(el('filter-dialog'));
 el('filter-done').onclick=()=>{
-  if(el('filter-min').reportValidity() && el('filter-max').reportValidity()) el('filter-dialog').close();
+  if(el('filter-min').reportValidity() && el('filter-max').reportValidity()) void closeSheet(el('filter-dialog'));
 };
 el('filter-reset').onclick=()=>{
   for(const shop of Object.keys(shops)) selectedShops.add(shop);
