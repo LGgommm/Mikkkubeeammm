@@ -69,7 +69,7 @@ function updateListingAge(time) {
 const expandedProducts=new Set();
 const reduceListingMotion=matchMedia('(prefers-reduced-motion: reduce)');
 const motionEase=getComputedStyle(document.documentElement).getPropertyValue('--motion-ease').trim() || 'ease-out';
-const listingTransition={duration:520,easing:motionEase};
+const listingTransition={duration:520,easing:'cubic-bezier(.28,.44,.32,1)'};
 const descriptionTransition={duration:380,easing:motionEase};
 async function closeSheet(sheet) {
   if(!sheet.open || sheet.classList.contains('closing')) return;
@@ -184,7 +184,20 @@ function product(row,listId) {
     description.hidden=!card.classList.contains('expanded');
   }
   function setDescription(update) {
-    if(card.classList.contains('animating')) {
+    if(card.classList.contains('animating') && card.classList.contains('expanded')) {
+      const height=card.getBoundingClientRect().height;
+      const target=layout.getBoundingClientRect().height;
+      update();
+      const next=layout.getBoundingClientRect().height;
+      if(Math.abs(next-target)<1) return;
+      const previous=animations.find(animation=>animation.effect.target===card);
+      if(previous) {
+        previous.cancel();
+        animations=animations.filter(animation=>animation!==previous);
+      }
+      animations.push(card.animate([{height:height+'px'},{height:next+'px'}],descriptionTransition));
+      waitForLayout(++layoutVersion);
+    } else if(card.classList.contains('animating')) {
       const previous=pendingDescription;
       pendingDescription=()=>{
         previous?.();
@@ -211,8 +224,10 @@ function product(row,listId) {
     const descriptionWasVisible=!description.hidden;
     const descriptionBefore=text.textContent;
     const canAnimate=!reduceListingMotion.matches && card.getClientRects().length>0;
+    const photo=media.querySelector('img');
+    const visual=photo?.naturalWidth ? photo : media;
     const targets=canAnimate && moveContents
-      ? [media,title,price,source]
+      ? [visual,title,price,source]
       : [];
     const positions=targets.map(element=>element.getBoundingClientRect());
     const fromHeight=canAnimate ? card.getBoundingClientRect().height : 0;
@@ -244,11 +259,10 @@ function product(row,listId) {
       const before=positions[index],after=endPositions[index];
       if(!before.width || !before.height || !after.width || !after.height) continue;
       const dx=before.left-after.left,dy=before.top-after.top;
-      const startSize=element===media ? {width:before.width+'px',height:before.height+'px'} : {};
-      const endSize=element===media ? {width:after.width+'px',height:after.height+'px'} : {};
+      const scale=element===visual ? ` scale(${before.width/after.width},${before.height/after.height})` : '';
       animations.push(element.animate([
-        {...startSize,transform:`translate3d(${dx}px,${dy}px,0)`},
-        {...endSize,transform:'none'}
+        {transformOrigin:'top left',transform:`translate3d(${dx}px,${dy}px,0)${scale}`},
+        {transformOrigin:'top left',transform:'none'}
       ],timing));
     }
     if(description.hidden && descriptionWasVisible && oldOpacity>0) {
@@ -273,6 +287,9 @@ function product(row,listId) {
     }
     card.classList.add('animating');
     if(moveContents) card.classList.add('toggling');
+    waitForLayout(version);
+  }
+  function waitForLayout(version) {
     Promise.allSettled(animations.map(animation=>animation.finished)).then(()=>{
       if(version===layoutVersion) {
         animations=[];
