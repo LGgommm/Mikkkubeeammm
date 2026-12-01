@@ -67,7 +67,7 @@
   #keyword-dialog #word:focus { outline:none; box-shadow:none; }
   #keyword-title:focus {outline:none}
   .page-track { --left-inset:max(var(--gutter), env(safe-area-inset-left)); --right-inset:max(var(--gutter), env(safe-area-inset-right)); margin-left:calc(-1 * var(--left-inset)); margin-right:calc(-1 * var(--right-inset)); flex:1; min-width:0; overflow:hidden; overflow:clip; touch-action:pan-y pinch-zoom; }
-  .page-strip { display:flex; align-items:flex-start; transform:translate3d(var(--page-offset,0%),0,0); }
+  .page-strip { display:flex; align-items:flex-start; transform:translate3d(0,0,0); }
   .page-strip > section { flex:0 0 100%; min-width:0; box-sizing:border-box; padding-left:var(--left-inset); padding-right:var(--right-inset); }
   .page-track:not(.paging) .page-strip > section[inert] { max-height:0; overflow:hidden; }
 </style>
@@ -342,17 +342,19 @@
       strip.children[i].inert = !selected;
     });
   }
+  function positionStrip(fraction) {
+    strip.style.transform='translate3d('+fraction*100+'%,0,0)';
+  }
   function pagePosition() {
     const transform=getComputedStyle(strip).transform;
     return transform==='none' ? 0 : new DOMMatrixReadOnly(transform).m41/track.clientWidth;
   }
-  function showPage(index, velocity=0) {
-    const from=pagePosition();
+  function showPage(index, velocity=0, from=pagePosition()) {
     settling?.cancel();
     const changed=index!==activePage;
     activePage=index;
-    track.style.setProperty('--page-offset', -100*index+'%');
-    markPage(index);
+    positionStrip(-index);
+    if(changed) markPage(index);
     const distance=(-index-from)*track.clientWidth;
     if(Math.abs(distance)>0.5 && !matchMedia('(prefers-reduced-motion: reduce)').matches) {
       track.classList.add('paging');
@@ -411,7 +413,8 @@
         return;
       }
       gesture.width=track.clientWidth;
-      gesture.start=pagePosition()*gesture.width;
+      gesture.start=(settling ? pagePosition() : -activePage)*gesture.width;
+      gesture.painted=gesture.start;
       settling?.cancel();
       settling=undefined;
       gesture.dragging=true;
@@ -425,18 +428,26 @@
     gesture.lastX=touch.clientX;
     gesture.lastTime=event.timeStamp;
     gesture.position=Math.max(-gesture.width,Math.min(0,gesture.start+dx));
-    track.style.setProperty('--page-offset',100*gesture.position/gesture.width+'%');
+    if(!gesture.frame) {
+      const drag=gesture;
+      drag.frame=requestAnimationFrame(()=>{
+        drag.frame=0;
+        drag.painted=drag.position;
+        positionStrip(drag.painted/drag.width);
+      });
+    }
   }, {passive:false});
   function finishSwipe(complete,time) {
     if(!gesture) return;
     const drag=gesture;
     gesture=undefined;
     if(!drag.dragging) return;
+    cancelAnimationFrame(drag.frame);
     const velocity=complete ? drag.velocity*Math.exp(-Math.max(0,time-drag.lastTime-32)/50) : 0;
     const projected=drag.position+velocity*220;
     const flick=Math.abs(velocity)>.35 && Math.abs(drag.position-drag.start)>24;
     const next=flick ? Number(velocity<0) : Number(projected < -drag.width/2);
-    showPage(complete ? next : activePage,velocity);
+    showPage(complete ? next : activePage,velocity,drag.painted/drag.width);
   }
   track.addEventListener('touchend', event => {
     if (gesture && Array.from(event.changedTouches).some(touch => touch.identifier === gesture.id)) finishSwipe(true,event.timeStamp);
