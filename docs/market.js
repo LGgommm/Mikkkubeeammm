@@ -70,7 +70,7 @@ const expandedProducts=new Set();
 const reduceListingMotion=matchMedia('(prefers-reduced-motion: reduce)');
 const motionEase=getComputedStyle(document.documentElement).getPropertyValue('--motion-ease').trim() || 'ease-out';
 const listingTransition={duration:520,easing:motionEase};
-const descriptionTransition={duration:300,easing:motionEase};
+const descriptionTransition={duration:380,easing:motionEase};
 async function closeSheet(sheet) {
   if(!sheet.open || sheet.classList.contains('closing')) return;
   const start=getComputedStyle(sheet);
@@ -232,6 +232,8 @@ function product(row,listId) {
 
   function animateLayout(update,moveContents=false) {
     const image=thumb.querySelector('img');
+    const descriptionWasVisible=!description.hidden;
+    const descriptionBefore=text.textContent;
     const canAnimate=!reduceListingMotion.matches && card.getClientRects().length>0;
     const targets=canAnimate && moveContents
       ? [image?.naturalWidth ? image : null,title,price,source].filter(Boolean)
@@ -274,6 +276,13 @@ function product(row,listId) {
         {transformOrigin:'top left',transform:'none'}
       ],timing));
     }
+    if(!description.hidden && (!descriptionWasVisible || text.textContent!==descriptionBefore)) {
+      const delay=descriptionWasVisible?0:Math.min(75,timing.duration/4);
+      animations.push(description.animate([
+        {opacity:0,transform:'translateY(5px)'},
+        {opacity:1,transform:'none'}
+      ],{...timing,delay,duration:timing.duration-delay,fill:'backwards'}));
+    }
     if(!animations.length) {
       finishLayout();
       return;
@@ -288,7 +297,7 @@ function product(row,listId) {
     });
   }
 
-  let loading=false, detailRetry;
+  let loading=false, hasDescription=false, descriptionTranslated=false, detailRetry;
   function showExpanded(open) {
     card.classList.toggle('expanded',open);
     toggle.setAttribute('aria-expanded',String(open));
@@ -297,12 +306,16 @@ function product(row,listId) {
     toggleLabel.textContent=open?'접기':'';
     a.hidden=description.hidden=!open;
     clearTimeout(detailRetry);
-    if(!open || loading) return;
+    if(!open || loading || descriptionTranslated) return;
     loading=true;
-    heading.textContent='상품 설명';
-    text.textContent='상품 설명 불러오는 중…';
+    if(!hasDescription) {
+      heading.textContent='상품 설명';
+      text.textContent='상품 설명 불러오는 중…';
+    }
     function showDescription(detail) {
       setDescription(()=>{
+        hasDescription=true;
+        descriptionTranslated=Boolean(detail.translated);
         heading.textContent=detail.needsTranslation?'상품 설명 (번역 중)':detail.translated?'상품 설명':'상품 설명 (원문)';
         text.textContent=detail.description+(detail.shortened?'\n\n나머지 설명은 원본 페이지에서 확인해 주세요.':'');
       });
