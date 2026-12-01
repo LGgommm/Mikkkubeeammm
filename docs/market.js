@@ -304,6 +304,8 @@ function product(row,listId) {
         element, rect:element.getBoundingClientRect(),
         opacity:Number(getComputedStyle(element).opacity),
         display:getComputedStyle(element).display,
+        filter:getComputedStyle(element).filter,
+        returningFilter:returning ? getComputedStyle(returning).filter : 'none',
         returningOpacity:returning ? Number(getComputedStyle(returning).opacity) : 0
       };
     }) : [];
@@ -348,7 +350,7 @@ function product(row,listId) {
     }
     if(labels.length) {
       const bounds=card.getBoundingClientRect();
-      for(const {element,rect,opacity,display,returningOpacity} of labels) {
+      for(const {element,rect,opacity,display,filter,returningFilter,returningOpacity} of labels) {
         if(opacity>0) {
           const copy=element.cloneNode(true);
           copy.setAttribute('aria-hidden','true');
@@ -359,13 +361,13 @@ function product(row,listId) {
           });
           card.append(copy);
           fadingLabels.set(element,copy);
-          animations.push(copy.animate([{opacity},{opacity:0}],{duration:timing.duration*.16,fill:'backwards'}));
+          animations.push(copy.animate([{opacity,filter},{opacity:0,filter:'blur(3px)'}],{duration:timing.duration*.24,easing:'ease-out',fill:'backwards'}));
         }
         const delay=returningOpacity>0 ? 0 : timing.duration*.66;
         const lift=card.classList.contains('expanded') && !returningOpacity ? 4 : 0;
         animations.push(element.animate([
-          {opacity:returningOpacity,transform:'translateY('+lift+'px)'},
-          {opacity:1,transform:'none'}
+          {opacity:returningOpacity,filter:returningOpacity>0 ? returningFilter : 'blur(3px)',transform:'translateY('+lift+'px)'},
+          {opacity:1,filter:'blur(0px)',transform:'none'}
         ],{duration:timing.duration-delay,delay,easing:'ease-out',fill:'backwards'}));
       }
     }
