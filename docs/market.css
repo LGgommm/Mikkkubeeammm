@@ -163,7 +163,11 @@ section:focus-visible {outline-offset:-2px}
 .products:has(> .moving-row) {overflow-anchor:none}
 .products > li.moving-row {height:var(--listing-height);content-visibility:visible;overflow-anchor:none}
 .moving-row > .listing-card {position:absolute;inset:0 0 auto}
+.listing-card{position:relative}
 .listing-card.animating{overflow:hidden}
+.listing-card.toggling .listing-toggle {
+  position:absolute;inset:0;display:flex;align-items:flex-start;justify-content:flex-end;padding:16px 20px;
+}
 .listing-card.animating .thumb{overflow:visible}
 .listing-card.animating .thumb img{will-change:transform}
 .listing-layout{display:grid;grid-template-columns:clamp(85px,27vw,100px) minmax(0,1fr);grid-template-rows:1fr auto auto;gap:3px 14px;align-items:center;padding:12px 16px;border-radius:20px;color:var(--ink);min-height:140px}
@@ -175,7 +179,7 @@ section:focus-visible {outline-offset:-2px}
 .favorite-button[aria-pressed=true] svg {fill:currentColor}
 .source{padding-right:50px}
 .auction-label{display:inline-block;padding:1px 6px;margin-inline-end:3px;border-radius:999px;background:var(--fill);color:var(--blue);font-weight:650;white-space:nowrap}
-.listing-toggle{z-index:1;grid-area:1/1/4/3;align-self:stretch;width:100%;padding:0;border-radius:12px;background:transparent}
+.listing-toggle{z-index:1;grid-area:1/1/4/3;align-self:stretch;width:100%;padding:0;border-radius:12px;background:transparent;touch-action:manipulation}
 .listing-original{grid-area:2/2;align-self:start;justify-self:end;white-space:nowrap}
 .listing-card.expanded .listing-layout{grid-template-columns:minmax(0,1fr) auto;grid-template-rows:auto auto auto auto auto;row-gap:8px}
 .listing-card.expanded .thumb{grid-area:1/1/2/3;height:clamp(170px,58vw,290px)}

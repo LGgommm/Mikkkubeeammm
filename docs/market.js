@@ -176,7 +176,7 @@ function product(row,listId) {
   layout.append(toggle,thumb,title,a,price,source,description);
   card.append(layout);
 
-  let layoutVersion=0, animations=[], pendingDescription, reservedRow;
+  let layoutVersion=0, animations=[], pendingDescription, reservedRow, toggleDistance=0;
   function releaseListSpace() {
     if(!reservedRow) return;
     movingLists.delete(reservedRow.parentElement);
@@ -224,7 +224,7 @@ function product(row,listId) {
   }
   function finishLayout() {
     releaseListSpace();
-    card.classList.remove('animating');
+    card.classList.remove('animating','toggling');
     const update=pendingDescription;
     pendingDescription=undefined;
     if(update) animateLayout(update);
@@ -238,10 +238,12 @@ function product(row,listId) {
       : [];
     const positions=targets.map(element=>element.getBoundingClientRect());
     const fromHeight=canAnimate ? card.getBoundingClientRect().height : 0;
+    const reversing=moveContents && card.classList.contains('toggling');
     const version=++layoutVersion;
     for(const animation of animations) animation.cancel();
     animations=[];
     releaseListSpace();
+    card.classList.remove('toggling');
     update();
     if(!canAnimate) {
       finishLayout();
@@ -250,7 +252,14 @@ function product(row,listId) {
 
     const toHeight=layout.getBoundingClientRect().height;
     const endPositions=targets.map(element=>element.getBoundingClientRect());
-    const timing=moveContents ? listingTransition : descriptionTransition;
+    const distance=Math.abs(fromHeight-toHeight);
+    if(moveContents && !reversing) toggleDistance=distance;
+    const timing=moveContents ? {
+      ...listingTransition,
+      duration:reversing && toggleDistance>0
+        ? Math.max(110,Math.min(listingTransition.duration,listingTransition.duration*distance/toggleDistance))
+        : listingTransition.duration
+    } : descriptionTransition;
     if(Math.abs(fromHeight-toHeight)>1) {
       moveFollowingRows(card.parentElement,fromHeight,toHeight,timing);
       animations.push(card.animate([{height:fromHeight+'px'},{height:toHeight+'px'}],timing));
@@ -263,13 +272,14 @@ function product(row,listId) {
       animations.push(element.animate([
         {transformOrigin:'top left',transform:`translate3d(${dx}px,${dy}px,0)${scale}`},
         {transformOrigin:'top left',transform:'none'}
-      ],listingTransition));
+      ],timing));
     }
     if(!animations.length) {
       finishLayout();
       return;
     }
     card.classList.add('animating');
+    if(moveContents) card.classList.add('toggling');
     Promise.allSettled(animations.map(animation=>animation.finished)).then(()=>{
       if(version===layoutVersion) {
         animations=[];
