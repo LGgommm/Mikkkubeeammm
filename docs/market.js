@@ -179,10 +179,20 @@ function product(row,listId) {
   card.append(layout);
 
   let layoutVersion=0, animations=[], pendingDescription, toggleDistance=0;
-  let rowMotion=[];
+  let rowMotion=[], reveal;
+  function visibleHeight() {
+    if(!reveal) return card.getBoundingClientRect().height;
+    const progress=reveal.animation.effect.getComputedTiming().progress ?? 0;
+    return reveal.from+(reveal.to-reveal.from)*progress;
+  }
   function releaseRows() {
     for(const animation of rowMotion) animation.cancel();
     rowMotion=[];
+    if(reveal) {
+      reveal.animation.cancel();
+      reveal=undefined;
+      card.style.removeProperty('height');
+    }
     card.parentElement?.style.removeProperty('--motion-row-height');
     card.parentElement?.classList.remove('motion-row');
   }
@@ -207,8 +217,17 @@ function product(row,listId) {
       for(const element of followers) {
         rowMotion.push(element.animate([
           {transform:`translate3d(0,${offset}px,0)`},{transform:'translate3d(0,0,0)'}
-        ],{...timing,composite:'add'}));
+        ],{...timing,composite:element.getAnimations().some(a=>a.effect.target===element && a.id==='row-shift')?'add':'replace',id:'row-shift'}));
       }
+      const full=Math.max(from,to);
+      card.style.height=full+'px';
+      const animation=card.animate([
+        {clipPath:`inset(0 0 ${full-from}px 0)`},
+        {clipPath:`inset(0 0 ${full-to}px 0)`}
+      ],{...timing,fill:'both'});
+      reveal={animation,from,to};
+      animations.push(animation);
+      return;
     }
     animations.push(card.animate([{height:from+'px'},{height:to+'px'}],timing));
   }
@@ -218,7 +237,7 @@ function product(row,listId) {
   }
   function setDescription(update) {
     if(card.classList.contains('animating') && card.classList.contains('expanded')) {
-      const height=card.getBoundingClientRect().height;
+      const height=visibleHeight();
       const target=layout.getBoundingClientRect().height;
       update();
       const next=layout.getBoundingClientRect().height;
@@ -265,7 +284,7 @@ function product(row,listId) {
       ? [visual,title,price,source]
       : [];
     const positions=targets.map(element=>element.getBoundingClientRect());
-    const fromHeight=canAnimate ? card.getBoundingClientRect().height : 0;
+    const fromHeight=canAnimate ? visibleHeight() : 0;
     const reversing=moveContents && card.classList.contains('toggling');
     const version=++layoutVersion;
     for(const animation of animations) animation.cancel();
