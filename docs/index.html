@@ -34,11 +34,13 @@
   #feed-filters {position:absolute;inset-inline:0;bottom:calc(100% + 8px);display:flex;flex-direction:column;pointer-events:none}
   #feed-filters .filter-tabs {order:1}
   #feed-filters button,#feed-filters .filter-panel:not([inert]),#filter-summary {pointer-events:auto}
-  #feed-filters .filter-panel:not([inert]) {background:var(--card);border-radius:18px;margin-bottom:6px}
+  #feed-filters .filter-panel {border-radius:18px}
+  #feed-filters .filter-panel:not([inert]) {margin-bottom:6px}
+  #feed-filters .filter-panel[inert] {border-width:0;box-shadow:none}
   #feed-filters .filter-panel>div {max-height:32dvh;overflow-y:auto}
   #feed-filters .filter-panel[inert]>div {overflow:hidden}
   #feed-filters .filter-range,#feed-filters .filter-choices {padding:8px 12px}
-  #feed-filters #filter-summary {background:var(--card);padding:2px 8px;border-radius:16px;margin:0 0 6px}
+  #feed-filters #filter-summary {padding:2px 8px;border-radius:16px;margin:0 0 6px}
   body:has(#feed-filters:not([hidden])) {padding-bottom:calc(140px + env(safe-area-inset-bottom))}
   body:has(#filter-summary:not([hidden])):has(#feed-filters:not([hidden])) {padding-bottom:calc(184px + env(safe-area-inset-bottom))}
   .filter-tabs {display:flex;gap:6px}
@@ -51,7 +53,7 @@
   .filter-panel:not([inert]) {grid-template-rows:1fr}
   .filter-panel>div {min-height:0;overflow:hidden}
   .filter-panel .filter-range,.filter-panel .filter-choices {padding:8px 0 0}
-  .filter-panel input {background:var(--card)}
+  .filter-range input {background:var(--selection)}
   @media(prefers-reduced-motion:reduce){.filter-panel,.filter-tabs button::after {transition:none}}
   .filter-range input {min-width:0;width:40%;-webkit-tap-highlight-color:transparent}
   #feed-filters .filter-range input:focus {outline:none;box-shadow:none;text-decoration:underline;text-underline-offset:3px}
@@ -122,7 +124,7 @@
   .watch-panel.expanded { grid-template-rows:1fr; }
   .panel-body { overflow:hidden; min-height:0; }
   #keyword-dialog #editor-form { display:grid; margin:0; padding:4px 0; gap:6px; }
-  #feed-filters #filter-shops {width:100%;margin:8px 0 0;background:var(--fill);box-shadow:none}
+  #feed-filters #filter-shops {width:100%;margin:0;background:transparent;box-shadow:none}
   #filter-shops input[type="checkbox"] {min-width:0;padding:0}
   #keyword-dialog #edit-shops { width:100%; min-width:0; margin:0; box-shadow:inset 0 0 0 1px var(--separator); }
   #edit-shops label { border-radius:12px; }
@@ -159,10 +161,10 @@
 <div class="bottom-controls">
 <div id="feed-filters" role="group" aria-label="매물 필터">
   <div class="filter-tabs"><button id="filter-price-button" class="ios-button ios-button--compact glass-control" type="button" aria-controls="filter-panel-price" aria-expanded="false">가격 (엔)</button><button id="filter-shop-button" class="ios-button ios-button--compact glass-control" type="button" aria-controls="filter-panel-shop" aria-expanded="false">상점</button><button id="filter-word-button" class="ios-button ios-button--compact glass-control" type="button" aria-controls="filter-panel-word" aria-expanded="false">키워드</button></div>
-  <div class="filter-panel" id="filter-panel-price" inert><div><div class="filter-range"><input id="filter-min" type="number" min="0" inputmode="numeric" aria-label="최저 가격" placeholder="최저가"><span>~</span><input id="filter-max" type="number" min="0" inputmode="numeric" aria-label="최고 가격" placeholder="최고가"></div></div></div>
-  <div class="filter-panel" id="filter-panel-shop" inert><div><div id="filter-shops" role="group" aria-label="표시할 상점"></div></div></div>
-  <div class="filter-panel" id="filter-panel-word" inert><div><div id="filter-words" class="filter-choices"></div></div></div>
-  <div id="filter-summary" hidden><small id="filter-count"></small><button type="button" class="ios-button ios-button--compact" id="filter-reset">초기화</button></div>
+  <div class="filter-panel glass-control" id="filter-panel-price" inert><div><div class="filter-range"><input id="filter-min" type="number" min="0" inputmode="numeric" aria-label="최저 가격" placeholder="최저가"><span>~</span><input id="filter-max" type="number" min="0" inputmode="numeric" aria-label="최고 가격" placeholder="최고가"></div></div></div>
+  <div class="filter-panel glass-control" id="filter-panel-shop" inert><div><div id="filter-shops" role="group" aria-label="표시할 상점"></div></div></div>
+  <div class="filter-panel glass-control" id="filter-panel-word" inert><div><div id="filter-words" class="filter-choices"></div></div></div>
+  <div id="filter-summary" class="glass-control" hidden><small id="filter-count"></small><button type="button" class="ios-button ios-button--compact" id="filter-reset">초기화</button></div>
 </div>
 <nav class="page-tabs glass-control" role="tablist" aria-label="매물 목록 선택">
   <button type="button" role="tab" id="alerts-tab" aria-selected="true" aria-controls="alerts-panel"><svg width="24" height="24" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M18 8a6 6 0 0 0-12 0c0 6-2 7-2 8h16c0-1-2-2-2-8M10 20a2 2 0 0 0 4 0"/></svg><span>매물 알림</span></button>
