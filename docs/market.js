@@ -855,12 +855,18 @@ function showChoices(){
   for(const input of box.querySelectorAll('input')) input.checked=selectedShops.has(input.value);
   choiceButtons('filter-words',availableWords.map(word=>[word,word]),selectedWords);
 }
-if(el('feed-filter')) {
-el('feed-filter').onclick=()=>{showChoices();el('filter-dialog').showModal();};
-el('filter-close').onclick=()=>closeSheet(el('filter-dialog'));
-el('filter-done').onclick=()=>{
-  if(el('filter-min').reportValidity() && el('filter-max').reportValidity()) void closeSheet(el('filter-dialog'));
-};
+const filterTabs=document.querySelectorAll('.filter-tabs button');
+for(const tab of filterTabs) {
+  tab.onclick=()=>{
+    const open=tab.getAttribute('aria-expanded')==='false';
+    for(const other of filterTabs) {
+      const selected=open && other===tab;
+      other.setAttribute('aria-expanded',String(selected));
+      el(other.getAttribute('aria-controls')).inert=!selected;
+    }
+    if(open) showChoices();
+  };
+}
 el('filter-reset').onclick=()=>{
   for(const shop of Object.keys(shops)) selectedShops.add(shop);
   selectedWords.clear();
@@ -868,7 +874,7 @@ el('filter-reset').onclick=()=>{
   showChoices();renderFeed();
 };
 el('filter-min').oninput=el('filter-max').oninput=renderFeed;
-}
+showChoices();
 let priceLookupRunning=false;
 async function fillAuctionPrices(urls) {
   if(priceLookupRunning || !urls.length) return;
@@ -884,7 +890,10 @@ function renderFeed(){
   const inverted=byPrice && min.value!=='' && max.value!=='' && min.valueAsNumber>max.valueAsNumber;
   max?.setCustomValidity(inverted?'최고가는 최저가 이상으로 입력해 주세요.':'');
   const active=Boolean(byPrice || selectedShops.size!==Object.keys(shops).length || selectedWords.size);
-  el('feed-filter')?.setAttribute('aria-pressed',String(active));
+  el('filter-price-button').classList.toggle('has-filter',byPrice);
+  el('filter-shop-button').classList.toggle('has-filter',selectedShops.size!==Object.keys(shops).length);
+  el('filter-word-button').classList.toggle('has-filter',selectedWords.size>0);
+  el('filter-summary').hidden=!active;
   const unknown=[], hits=feedHits.filter(row=>{
     if(!selectedShops.has(row.shop)) return false;
     if(selectedWords.size && !selectedWords.has(row.keyword)) return false;
@@ -901,7 +910,7 @@ function renderFeed(){
   const saved=feedSaved;
   const empty=active ? (unknown.length?'가격 확인 중…':'선택한 조건에 맞는 매물이 없어요.') : '첫 수집 이후 발견한 새 매물이 여기에 표시돼요.';
   productList('hits',hits,r=>[product(r,'hits'),favoriteButton(r,saved.has(r.url))],empty,[empty,...hits.map(r=>[r.url,r.title,r.posted_at,r.found_at,r.image,r.catalogue_available,saved.has(r.url)])]);
-  if(el('filter-done')) el('filter-done').textContent=hits.length+'개 보기';
+  el('filter-count').textContent=inverted?'최고가는 최저가 이상으로 입력해 주세요.':hits.length+'개';
   if(!inverted) void fillAuctionPrices([...new Set(unknown)]);
 }
 
@@ -1006,6 +1015,7 @@ function renderListState(state) {
   feedHits=hits;
   feedSaved=saved;
   availableWords=[...new Set([...groups.keys(),...hits.map(row=>row.keyword)].filter(Boolean))];
+  if(!el('filter-panel-word').inert) showChoices();
   renderFeed();
   productList('stars',favorites,r=>[product(r,'stars'),favoriteButton(r,true)],'찜한 매물이 없어요.',favorites.map(r=>[r.url,r.title,r.posted_at,r.found_at,r.image,r.stock_available]));
   document.querySelectorAll('.source time').forEach(updateListingAge);

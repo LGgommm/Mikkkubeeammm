@@ -25,23 +25,25 @@
 <link rel="manifest" href="./manifest.json">
 <link rel="stylesheet" href="./market.css?v=title-ko">
 <style>
-  .feed-tools,#filter-dialog footer,.filter-range,.filter-choices {display:flex;align-items:center;gap:8px}
+  .feed-tools,.filter-range,.filter-choices {display:flex;align-items:center;gap:8px}
   .feed-tools {margin-left:auto}
-  .filter-section {margin-top:9px;border-radius:18px;background:var(--fill);overflow:hidden}
-  .filter-section>button {display:flex;align-items:center;justify-content:space-between;width:100%;padding:10px 14px;color:var(--ink);background:transparent;font-weight:600;text-align:start}
-  .filter-section>button::after {content:'';width:7px;height:7px;border:solid var(--sub);border-width:0 2px 2px 0;transform:rotate(45deg);transition:transform 280ms var(--motion-ease)}
-  .filter-section>button[aria-expanded=true]::after {transform:rotate(225deg)}
+  #feed-filters {margin:0 0 12px}
+  .filter-tabs {display:flex;gap:6px}
+  .filter-tabs button {display:inline-flex;align-items:center;gap:7px;white-space:nowrap;background:var(--card);color:var(--ink)}
+  .filter-tabs button[aria-expanded=true],.filter-tabs button.has-filter {background:var(--control-tint);color:var(--blue)}
+  .filter-tabs button::after {content:'';width:6px;height:6px;border:solid currentColor;border-width:0 1.5px 1.5px 0;transform:rotate(45deg);margin-top:-3px}
+  .filter-tabs button[aria-expanded=true]::after {transform:rotate(225deg);margin-top:3px}
   .filter-panel {display:grid;grid-template-rows:0fr;transition:grid-template-rows 300ms var(--motion-ease)}
   .filter-panel:not([inert]) {grid-template-rows:1fr}
   .filter-panel>div {min-height:0;overflow:hidden}
-  .filter-panel .filter-range,.filter-panel .filter-choices {padding:2px 12px 12px}
+  .filter-panel .filter-range,.filter-panel .filter-choices {padding:8px 0 0}
   .filter-panel input {background:var(--card)}
-  @media(prefers-reduced-motion:reduce){.filter-panel,.filter-section>button::after {transition:none}}
+  @media(prefers-reduced-motion:reduce){.filter-panel,.filter-tabs button::after {transition:none}}
   .filter-range input {min-width:0;width:40%;-webkit-tap-highlight-color:transparent}
-  #filter-dialog .filter-range input:focus {outline:none;box-shadow:none;text-decoration:underline;text-underline-offset:3px}
+  #feed-filters .filter-range input:focus {outline:none;box-shadow:none;text-decoration:underline;text-underline-offset:3px}
   .filter-choices {flex-wrap:wrap}
   .filter-choices button {overflow-wrap:anywhere;max-width:100%}
-  #filter-dialog footer {justify-content:space-between;margin-top:18px}
+  #filter-summary {display:flex;align-items:center;justify-content:space-between;margin-top:6px}
   .favorite-link-card {display:grid;grid-template-columns:minmax(0,1fr);gap:8px;margin-bottom:20px;padding:14px;border-radius:22px;background:var(--card)}
   .favorite-link-card label {font-weight:600}
   .favorite-link-fields {display:flex;gap:8px}
@@ -106,7 +108,7 @@
   .watch-panel.expanded { grid-template-rows:1fr; }
   .panel-body { overflow:hidden; min-height:0; }
   #keyword-dialog #editor-form { display:grid; margin:0; padding:4px 0; gap:6px; }
-  #filter-dialog #filter-shops {width:100%;margin:0;background:var(--fill);box-shadow:none}
+  #feed-filters #filter-shops {width:100%;margin:8px 0 0;background:var(--fill);box-shadow:none}
   #filter-shops input[type="checkbox"] {min-width:0;padding:0}
   #keyword-dialog #edit-shops { width:100%; min-width:0; margin:0; box-shadow:inset 0 0 0 1px var(--separator); }
   #edit-shops label { border-radius:12px; }
@@ -145,7 +147,14 @@
   <button type="button" role="tab" id="stars-tab" aria-selected="false" aria-controls="stars-panel" tabindex="-1"><svg width="24" height="24" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M7 4h10a1 1 0 0 1 1 1v15l-6-4-6 4V5a1 1 0 0 1 1-1Z"/></svg><span>찜 목록</span></button>
 </nav>
 <div class="page-track"><div class="page-strip">
-<section id="alerts-panel" role="tabpanel" aria-labelledby="alerts-tab"><div class="heading"><h2 id="recent">최근 매물</h2><span class="feed-tools"><small id="status" role="status">목록 확인 중…</small><button id="feed-filter" class="ios-button ios-button--icon" type="button" aria-pressed="false" aria-haspopup="dialog" aria-controls="filter-dialog" aria-label="매물 필터" title="매물 필터"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true"><path d="M2 7h9m7 0h4M2 17h4m7 0h9"/><circle cx="14.5" cy="7" r="3.5"/><circle cx="9.5" cy="17" r="3.5"/></svg></button></span></div><ul class="products" id="hits"></ul></section>
+<section id="alerts-panel" role="tabpanel" aria-labelledby="alerts-tab"><div class="heading"><h2 id="recent">최근 매물</h2><span class="feed-tools"><small id="status" role="status">목록 확인 중…</small></span></div><div id="feed-filters" role="group" aria-label="매물 필터">
+  <div class="filter-tabs"><button id="filter-price-button" class="ios-button ios-button--compact" type="button" aria-controls="filter-panel-price" aria-expanded="false">가격 (엔)</button><button id="filter-shop-button" class="ios-button ios-button--compact" type="button" aria-controls="filter-panel-shop" aria-expanded="false">상점</button><button id="filter-word-button" class="ios-button ios-button--compact" type="button" aria-controls="filter-panel-word" aria-expanded="false">키워드</button></div>
+  <div class="filter-panel" id="filter-panel-price" inert><div><div class="filter-range"><input id="filter-min" type="number" min="0" inputmode="numeric" aria-label="최저 가격" placeholder="최저가"><span>~</span><input id="filter-max" type="number" min="0" inputmode="numeric" aria-label="최고 가격" placeholder="최고가"></div></div></div>
+  <div class="filter-panel" id="filter-panel-shop" inert><div><div id="filter-shops" role="group" aria-label="표시할 상점"></div></div></div>
+  <div class="filter-panel" id="filter-panel-word" inert><div><div id="filter-words" class="filter-choices"></div></div></div>
+  <div id="filter-summary" hidden><small id="filter-count"></small><button type="button" class="ios-button ios-button--compact" id="filter-reset">초기화</button></div>
+</div>
+<ul class="products" id="hits"></ul></section>
 <section id="stars-panel" role="tabpanel" aria-labelledby="stars-tab" inert>
   <form id="favorite-link-form" class="favorite-link-card">
     <label for="favorite-link-url">상품 링크로 찜 추가</label>
@@ -160,18 +169,7 @@
   <ul class="products" id="stars"></ul>
 </section>
 </div></div>
-<dialog class="app-sheet" id="filter-dialog" aria-labelledby="filter-title">
-  <button type="button" class="sheet-grabber" aria-label="시트 크게 보기" aria-expanded="false"></button>
-  <header>
-    <button type="button" class="sheet-close ios-button ios-button--icon ios-button--neutral" id="filter-close" aria-label="필터 닫기"><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><path d="M7 7l10 10M17 7 7 17"/></svg></button>
-    <h2 id="filter-title" tabindex="-1" autofocus>매물 필터</h2>
-    <button type="button" class="ios-button ios-button--prominent" id="filter-done">결과 보기</button>
-  </header>
-  <div class="filter-section"><button type="button" aria-expanded="false" aria-controls="filter-panel-price">가격 (엔)</button><div class="filter-panel" id="filter-panel-price" inert><div><div class="filter-range"><input id="filter-min" type="number" min="0" inputmode="numeric" aria-label="최저 가격" placeholder="최저가"><span>~</span><input id="filter-max" type="number" min="0" inputmode="numeric" aria-label="최고 가격" placeholder="최고가"></div></div></div></div>
-  <div class="filter-section"><button type="button" aria-expanded="false" aria-controls="filter-panel-shop">상점 선택</button><div class="filter-panel" id="filter-panel-shop" inert><div><div id="filter-shops" role="group" aria-label="표시할 상점"></div></div></div></div>
-  <div class="filter-section"><button type="button" aria-expanded="false" aria-controls="filter-panel-word">키워드 선택</button><div class="filter-panel" id="filter-panel-word" inert><div><div id="filter-words" class="filter-choices"></div></div></div></div>
-  <footer><button type="button" class="ios-button" id="filter-reset">초기화</button></footer>
-</dialog>
+
 <dialog class="app-sheet" id="keyword-dialog" aria-labelledby="keyword-title">
   <button type="button" class="sheet-grabber" aria-label="시트 크게 보기" aria-expanded="false"></button>
   <header>
@@ -221,18 +219,8 @@
   </form>
 </div>
 </main>
-<script src="./config.js"></script><script src="./market.js?v=gentle-focus"></script>
+<script src="./config.js"></script><script src="./market.js?v=inline-filters"></script>
 <script>
-  for(const bar of document.querySelectorAll('.filter-section>button')) {
-    const panel=document.getElementById(bar.getAttribute('aria-controls'));
-    function expand(open) {
-      bar.setAttribute('aria-expanded',String(open));
-      panel.inert=!open;
-    }
-    bar.addEventListener('click',()=>expand(panel.inert));
-    panel.addEventListener('invalid',()=>expand(true),true);
-    document.getElementById('filter-dialog').addEventListener('close',()=>expand(false));
-  }
   for (const sheet of document.querySelectorAll('.app-sheet')) {
     const grabber = sheet.querySelector('.sheet-grabber');
     let startY, dragged = false, sizeAnimation;
