@@ -179,6 +179,39 @@ function product(row,listId) {
   card.append(layout);
 
   let layoutVersion=0, animations=[], pendingDescription, toggleDistance=0;
+  let rowMotion=[];
+  function releaseRows() {
+    for(const animation of rowMotion) animation.cancel();
+    rowMotion=[];
+    card.parentElement?.style.removeProperty('--motion-row-height');
+    card.parentElement?.classList.remove('motion-row');
+  }
+  function animateHeight(from,to,timing) {
+    const row=card.parentElement;
+    const list=row?.parentElement;
+    const offset=from-to;
+    // Keep normal scroll geometry when shrinking would clamp the current scroll position.
+    if(list && Math.abs(offset)>1 && (offset<0 ||
+      (document.documentElement.scrollHeight-innerHeight-scrollY>offset &&
+       list.getBoundingClientRect().bottom-row.getBoundingClientRect().bottom>offset))) {
+      row.style.setProperty('--motion-row-height',to+'px');
+      row.classList.add('motion-row');
+      const followers=[];
+      const limit=innerHeight+Math.abs(offset)+300;
+      for(let next=row.nextElementSibling;next;next=next.nextElementSibling) {
+        if(next.getBoundingClientRect().top>limit) break;
+        followers.push(next);
+      }
+      const favorite=row.querySelector('.favorite-button');
+      if(favorite) followers.push(favorite);
+      for(const element of followers) {
+        rowMotion.push(element.animate([
+          {transform:`translate3d(0,${offset}px,0)`},{transform:'translate3d(0,0,0)'}
+        ],{...timing,composite:'add'}));
+      }
+    }
+    animations.push(card.animate([{height:from+'px'},{height:to+'px'}],timing));
+  }
   function clearClosingDescription() {
     description.removeAttribute('style');
     description.hidden=!card.classList.contains('expanded');
@@ -195,7 +228,8 @@ function product(row,listId) {
         previous.cancel();
         animations=animations.filter(animation=>animation!==previous);
       }
-      animations.push(card.animate([{height:height+'px'},{height:next+'px'}],descriptionTransition));
+      releaseRows();
+      animateHeight(height,next,descriptionTransition);
       waitForLayout(++layoutVersion);
     } else if(card.classList.contains('animating')) {
       const previous=pendingDescription;
@@ -208,6 +242,7 @@ function product(row,listId) {
     }
   }
   function finishLayout() {
+    releaseRows();
     clearClosingDescription();
     card.classList.remove('animating','toggling');
     const update=pendingDescription;
@@ -235,6 +270,7 @@ function product(row,listId) {
     const version=++layoutVersion;
     for(const animation of animations) animation.cancel();
     animations=[];
+    releaseRows();
     clearClosingDescription();
     update();
     if(!canAnimate) {
@@ -253,7 +289,7 @@ function product(row,listId) {
         : listingTransition.duration
     } : descriptionTransition;
     if(Math.abs(fromHeight-toHeight)>1) {
-      animations.push(card.animate([{height:fromHeight+'px'},{height:toHeight+'px'}],timing));
+      animateHeight(fromHeight,toHeight,timing);
     }
     for(const [index,element] of targets.entries()) {
       const before=positions[index],after=endPositions[index];

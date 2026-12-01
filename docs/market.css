@@ -160,6 +160,8 @@ section:focus-visible {outline-offset:-2px}
   .products > li {content-visibility:auto;contain-intrinsic-block-size:auto 140px}
 }
 .products li + li::before {content:"";position:absolute;inset:0 16px auto;height:1px;background:var(--separator)}
+.products > li.motion-row{height:var(--motion-row-height);content-visibility:visible}
+.motion-row > .listing-card{position:absolute;inset:0 0 auto}
 .products:has(.animating){overflow-anchor:none}
 .listing-card{position:relative}
 .listing-card.animating{overflow:hidden}
