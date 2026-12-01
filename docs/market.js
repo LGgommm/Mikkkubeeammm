@@ -87,6 +87,7 @@ async function closeSheet(sheet) {
   for(const name of ['--exit-opacity','--exit-transform','--exit-backdrop-opacity']) sheet.style.removeProperty(name);
 }
 const productDetails=new Map();
+const translatedTitles=new Map();
 const mediaLoaders=new WeakMap();
 const mediaObserver=new IntersectionObserver(entries=>{
   for(const entry of entries) {
@@ -144,6 +145,30 @@ function product(row,listId) {
   const price=document.createElement('strong');
   const match=row.title.match(/ \(([\d,]+)円\)$/);
   title.textContent=match ? row.title.slice(0,match.index) : row.title;
+  const originalTitle=title.textContent;
+  const subtitle=document.createElement('small');
+  subtitle.className='translated-title';
+  subtitle.lang='ko';
+  title.append(subtitle);
+  let titlePending=false;
+  function loadTitle() {
+    if(titlePending || subtitle.textContent || !/[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}a-z]/iu.test(originalTitle)) return;
+    let request=translatedTitles.get(originalTitle);
+    if(!request) {
+      request=api('/listing-title?url='+encodeURIComponent(row.url),undefined,AbortSignal.timeout(30000))
+        .then(result=>result.translatedTitle || '')
+        .catch(()=>{translatedTitles.delete(originalTitle);return '';});
+      translatedTitles.set(originalTitle,request);
+    }
+    titlePending=true;
+    request.then(value=>{
+      titlePending=false;
+      if(!value || value===originalTitle || !card.isConnected) return;
+      const apply=()=>{subtitle.textContent=value;};
+      if(card.classList.contains('expanded')) setDescription(apply);
+      else apply();
+    });
+  }
   price.textContent=match ? '¥'+match[1] : '가격 확인';
   const source=document.createElement('small');
   source.className='source';
@@ -408,11 +433,12 @@ function product(row,listId) {
   function showExpanded(open) {
     card.classList.toggle('expanded',open);
     toggle.setAttribute('aria-expanded',String(open));
-    toggle.setAttribute('aria-label',(open?'접기: ':'상세 보기: ')+title.textContent);
+    toggle.setAttribute('aria-label',(open?'접기: ':'상세 보기: ')+originalTitle);
     toggleLabel.hidden=!open;
     toggleLabel.textContent=open?'접기':'';
     a.hidden=description.hidden=!open;
     clearTimeout(detailRetry);
+    if(open) loadTitle();
     if(!open || loading || descriptionTranslated) return;
     loading=true;
     if(!hasDescription) {
