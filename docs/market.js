@@ -268,7 +268,13 @@ function product(row,listId) {
       animateLayout(update);
     }
   }
+  const fadingLabels=new Map();
+  function clearFadingLabels() {
+    for(const copy of fadingLabels.values()) copy.remove();
+    fadingLabels.clear();
+  }
   function finishLayout() {
+    clearFadingLabels();
     releaseRows();
     interrupted=false;
     clearClosingDescription();
@@ -290,8 +296,17 @@ function product(row,listId) {
     const photo=media.querySelector('img');
     const visual=photo?.naturalWidth ? photo : media;
     const targets=canAnimate && moveContents
-      ? [visual,title,price,source]
+      ? [visual]
       : [];
+    const labels=targets.length ? [title,price,source].map(element=>{
+      const returning=fadingLabels.get(element);
+      return {
+        element, rect:element.getBoundingClientRect(),
+        opacity:Number(getComputedStyle(element).opacity),
+        display:getComputedStyle(element).display,
+        returningOpacity:returning ? Number(getComputedStyle(returning).opacity) : 0
+      };
+    }) : [];
     const positions=targets.map(element=>element.getBoundingClientRect());
     const fromHeight=canAnimate ? visibleHeight() : 0;
     const reversing=moveContents && card.classList.contains('animating');
@@ -299,6 +314,7 @@ function product(row,listId) {
     const version=++layoutVersion;
     for(const animation of animations) animation.cancel();
     animations=[];
+    clearFadingLabels();
     releaseRows();
     clearClosingDescription();
     update();
@@ -329,6 +345,29 @@ function product(row,listId) {
         {transformOrigin:'top left',transform:`translate3d(${dx}px,${dy}px,0)${scale}`},
         {transformOrigin:'top left',transform:'none'}
       ],timing));
+    }
+    if(labels.length) {
+      const bounds=card.getBoundingClientRect();
+      for(const {element,rect,opacity,display,returningOpacity} of labels) {
+        if(opacity>0) {
+          const copy=element.cloneNode(true);
+          copy.setAttribute('aria-hidden','true');
+          Object.assign(copy.style,{
+            position:'absolute',left:(rect.left-bounds.left)+'px',top:(rect.top-bounds.top)+'px',
+            width:rect.width+'px',height:rect.height+'px',display,overflow:'hidden',
+            opacity:'0',pointerEvents:'none'
+          });
+          card.append(copy);
+          fadingLabels.set(element,copy);
+          animations.push(copy.animate([{opacity},{opacity:0}],{duration:timing.duration*.16,fill:'backwards'}));
+        }
+        const delay=returningOpacity>0 ? 0 : timing.duration*.66;
+        const lift=card.classList.contains('expanded') && !returningOpacity ? 4 : 0;
+        animations.push(element.animate([
+          {opacity:returningOpacity,transform:'translateY('+lift+'px)'},
+          {opacity:1,transform:'none'}
+        ],{duration:timing.duration-delay,delay,easing:'ease-out',fill:'backwards'}));
+      }
     }
     if(description.hidden && descriptionWasVisible && oldOpacity>0) {
       const bounds=card.getBoundingClientRect();
