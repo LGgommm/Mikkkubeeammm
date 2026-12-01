@@ -87,7 +87,6 @@ async function closeSheet(sheet) {
   for(const name of ['--exit-opacity','--exit-transform','--exit-backdrop-opacity']) sheet.style.removeProperty(name);
 }
 const productDetails=new Map();
-const movingLists=new WeakMap();
 const mediaLoaders=new WeakMap();
 const mediaObserver=new IntersectionObserver(entries=>{
   for(const entry of entries) {
@@ -136,7 +135,10 @@ function product(row,listId) {
   a.innerHTML='원본 페이지'+controlIcon('M13 5h6v6m0-6-8 8M10 6H5v13h13v-5');
   const thumb=document.createElement('span');
   thumb.className='thumb';
-  thumb.textContent='사진 없음';
+  const media=document.createElement('span');
+  media.className='thumb-media';
+  media.textContent='사진 없음';
+  thumb.append(media);
   const title=document.createElement('span');
   title.className='item-title';
   const price=document.createElement('strong');
@@ -176,40 +178,10 @@ function product(row,listId) {
   layout.append(toggle,thumb,title,a,price,source,description);
   card.append(layout);
 
-  let layoutVersion=0, animations=[], pendingDescription, reservedRow, toggleDistance=0;
-  function releaseListSpace() {
-    if(!reservedRow) return;
-    movingLists.delete(reservedRow.parentElement);
-    reservedRow.style.removeProperty('--listing-height');
-    reservedRow.classList.remove('moving-row');
-    reservedRow=null;
-  }
-  function moveFollowingRows(row,fromHeight,toHeight,timing) {
-    const list=row?.parentElement;
-    const offset=fromHeight-toHeight;
-    if(!row?.nextElementSibling || !list || movingLists.has(list)) return;
-    const rowBottom=row.getBoundingClientRect().bottom;
-    if(offset>0 && (list.getBoundingClientRect().bottom-rowBottom<offset ||
-      document.documentElement.scrollHeight-window.innerHeight-window.scrollY<offset)) return;
-    const following=[];
-    const limit=window.innerHeight+Math.abs(offset)+240;
-    for(let item=row.nextElementSibling; item; item=item.nextElementSibling){
-      if(item.getBoundingClientRect().top>limit) break;
-      following.push(item);
-    }
-    if(!following.length) return;
-    reservedRow=row;
-    movingLists.set(list,card);
-    row.style.setProperty('--listing-height',toHeight+'px');
-    row.classList.add('moving-row');
-    const favorite=row.querySelector('.favorite-button');
-    if(favorite) following.push(favorite);
-    for(const element of following) {
-      animations.push(element.animate([
-        {transform:`translate3d(0,${offset}px,0)`},
-        {transform:'none'}
-      ],timing));
-    }
+  let layoutVersion=0, animations=[], pendingDescription, toggleDistance=0;
+  function clearClosingDescription() {
+    description.removeAttribute('style');
+    description.hidden=!card.classList.contains('expanded');
   }
   function setDescription(update) {
     if(card.classList.contains('animating')) {
@@ -223,20 +195,24 @@ function product(row,listId) {
     }
   }
   function finishLayout() {
-    releaseListSpace();
+    clearClosingDescription();
     card.classList.remove('animating','toggling');
     const update=pendingDescription;
     pendingDescription=undefined;
-    if(update) animateLayout(update);
+    if(update) {
+      if(description.hidden) update();
+      else animateLayout(update);
+    }
   }
 
   function animateLayout(update,moveContents=false) {
-    const image=thumb.querySelector('img');
+    const oldDescription=description.getBoundingClientRect();
+    const oldOpacity=description.hidden ? 0 : Number(getComputedStyle(description).opacity);
     const descriptionWasVisible=!description.hidden;
     const descriptionBefore=text.textContent;
     const canAnimate=!reduceListingMotion.matches && card.getClientRects().length>0;
     const targets=canAnimate && moveContents
-      ? [image?.naturalWidth ? image : null,title,price,source].filter(Boolean)
+      ? [media,title,price,source]
       : [];
     const positions=targets.map(element=>element.getBoundingClientRect());
     const fromHeight=canAnimate ? card.getBoundingClientRect().height : 0;
@@ -244,8 +220,7 @@ function product(row,listId) {
     const version=++layoutVersion;
     for(const animation of animations) animation.cancel();
     animations=[];
-    releaseListSpace();
-    card.classList.remove('toggling');
+    clearClosingDescription();
     update();
     if(!canAnimate) {
       finishLayout();
@@ -263,25 +238,34 @@ function product(row,listId) {
         : listingTransition.duration
     } : descriptionTransition;
     if(Math.abs(fromHeight-toHeight)>1) {
-      moveFollowingRows(card.parentElement,fromHeight,toHeight,timing);
       animations.push(card.animate([{height:fromHeight+'px'},{height:toHeight+'px'}],timing));
     }
     for(const [index,element] of targets.entries()) {
       const before=positions[index],after=endPositions[index];
       if(!before.width || !before.height || !after.width || !after.height) continue;
       const dx=before.left-after.left,dy=before.top-after.top;
-      const scale=element===image ? ` scale(${before.width/after.width},${before.height/after.height})` : '';
+      const startSize=element===media ? {width:before.width+'px',height:before.height+'px'} : {};
+      const endSize=element===media ? {width:after.width+'px',height:after.height+'px'} : {};
       animations.push(element.animate([
-        {transformOrigin:'top left',transform:`translate3d(${dx}px,${dy}px,0)${scale}`},
-        {transformOrigin:'top left',transform:'none'}
+        {...startSize,transform:`translate3d(${dx}px,${dy}px,0)`},
+        {...endSize,transform:'none'}
       ],timing));
     }
-    if(!description.hidden && (!descriptionWasVisible || text.textContent!==descriptionBefore)) {
-      const delay=descriptionWasVisible?0:Math.min(75,timing.duration/4);
+    if(description.hidden && descriptionWasVisible && oldOpacity>0) {
+      const bounds=card.getBoundingClientRect();
+      description.hidden=false;
+      Object.assign(description.style,{
+        position:'absolute',margin:'0',pointerEvents:'none',
+        left:(oldDescription.left-bounds.left)+'px',top:(oldDescription.top-bounds.top)+'px',
+        width:oldDescription.width+'px'
+      });
+      animations.push(description.animate([{opacity:oldOpacity},{opacity:0}],timing));
+    } else if(!description.hidden && (moveContents || text.textContent!==descriptionBefore)) {
+      const start=moveContents ? oldOpacity : 0;
       animations.push(description.animate([
-        {opacity:0,transform:'translateY(5px)'},
+        {opacity:start,transform:'translateY('+((1-start)*5)+'px)'},
         {opacity:1,transform:'none'}
-      ],{...timing,delay,duration:timing.duration-delay,fill:'backwards'}));
+      ],timing));
     }
     if(!animations.length) {
       finishLayout();
@@ -354,9 +338,9 @@ function product(row,listId) {
       const img=new Image();
       img.alt='';
       img.decoding='async';
-      img.onerror=()=>img.remove();
+      img.onerror=()=>{media.textContent='사진 없음';};
       img.src=url;
-      thumb.append(img);
+      media.replaceChildren(img);
     });
   }
   const url=new URL(row.url);
