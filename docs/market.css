@@ -179,7 +179,7 @@ section:focus-visible {outline-offset:-2px}
 .favorite-button[aria-pressed=true] svg {fill:currentColor}
 .source{padding-right:50px}
 .auction-label{display:inline-block;padding:1px 6px;margin-inline-end:3px;border-radius:999px;background:var(--fill);color:var(--blue);font-weight:650;white-space:nowrap}
-.listing-toggle{z-index:1;grid-area:1/1/4/3;align-self:stretch;width:100%;padding:0;border-radius:12px;background:transparent;touch-action:manipulation}
+.listing-toggle{z-index:1;grid-area:1/1/4/3;align-self:stretch;width:100%;padding:0;border-radius:12px;background:transparent;appearance:none;-webkit-appearance:none;-webkit-tap-highlight-color:transparent;touch-action:manipulation}
 .listing-original{grid-area:2/2;align-self:start;justify-self:end;white-space:nowrap}
 .listing-card.expanded .listing-layout{grid-template-columns:minmax(0,1fr) auto;grid-template-rows:auto auto auto auto auto;row-gap:8px}
 .listing-card.expanded .thumb{grid-area:1/1/2/3;height:clamp(170px,58vw,290px)}
