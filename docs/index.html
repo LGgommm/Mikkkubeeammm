@@ -23,7 +23,7 @@
   darkAppearance.addEventListener('change', updateStatusBar);
 </script>
 <link rel="manifest" href="./manifest.json">
-<link rel="stylesheet" href="./market.css?v=list-reveal">
+<link rel="stylesheet" href="./market.css?v=reverse-height">
 <style>
   .feed-tools,#filter-dialog footer,.filter-range,.filter-choices {display:flex;align-items:center;gap:8px}
   .feed-tools {margin-left:auto}
@@ -223,7 +223,7 @@
   </form>
 </div>
 </main>
-<script src="./config.js"></script><script src="./market.js?v=list-reveal"></script>
+<script src="./config.js"></script><script src="./market.js?v=reverse-height"></script>
 <script>
   for(const bar of document.querySelectorAll('.filter-section>button')) {
     const panel=document.getElementById(bar.getAttribute('aria-controls'));

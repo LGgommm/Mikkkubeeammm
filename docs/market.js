@@ -179,9 +179,12 @@ function product(row,listId) {
   card.append(layout);
 
   let layoutVersion=0, animations=[], pendingDescription, toggleDistance=0;
-  let rowMotion=[], reveal;
+  let rowMotion=[], reveal, interrupted=false;
   function visibleHeight() {
     if(!reveal) return card.getBoundingClientRect().height;
+    // The following row marks the boundary actually displayed by the compositor.
+    const next=card.parentElement?.nextElementSibling;
+    if(next) return next.getBoundingClientRect().top-card.getBoundingClientRect().top;
     const progress=reveal.animation.effect.getComputedTiming().progress ?? 0;
     return reveal.from+(reveal.to-reveal.from)*progress;
   }
@@ -201,7 +204,7 @@ function product(row,listId) {
     const list=row?.parentElement;
     const offset=from-to;
     // Keep normal scroll geometry when shrinking would clamp the current scroll position.
-    if(list && Math.abs(offset)>1 && (offset<0 ||
+    if(!interrupted && row?.nextElementSibling && Math.abs(offset)>1 && (offset<0 ||
       (document.documentElement.scrollHeight-innerHeight-scrollY>offset &&
        list.getBoundingClientRect().bottom-row.getBoundingClientRect().bottom>offset))) {
       row.style.setProperty('--motion-row-height',to+'px');
@@ -262,6 +265,7 @@ function product(row,listId) {
   }
   function finishLayout() {
     releaseRows();
+    interrupted=false;
     clearClosingDescription();
     card.classList.remove('animating','toggling');
     const update=pendingDescription;
@@ -285,7 +289,8 @@ function product(row,listId) {
       : [];
     const positions=targets.map(element=>element.getBoundingClientRect());
     const fromHeight=canAnimate ? visibleHeight() : 0;
-    const reversing=moveContents && card.classList.contains('toggling');
+    const reversing=moveContents && card.classList.contains('animating');
+    if(moveContents) interrupted=reversing;
     const version=++layoutVersion;
     for(const animation of animations) animation.cancel();
     animations=[];
