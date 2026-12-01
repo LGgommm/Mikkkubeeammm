@@ -204,10 +204,14 @@ function product(row,listId) {
     const list=row?.parentElement;
     const offset=from-to;
     // Keep normal scroll geometry when shrinking would clamp the current scroll position.
-    if(!interrupted && row?.nextElementSibling && Math.abs(offset)>1 && (offset<0 ||
+    const holdSpace=interrupted && offset>0;
+    const canReserveTarget=row?.nextElementSibling && (offset<0 ||
       (document.documentElement.scrollHeight-innerHeight-scrollY>offset &&
-       list.getBoundingClientRect().bottom-row.getBoundingClientRect().bottom>offset))) {
-      row.style.setProperty('--motion-row-height',to+'px');
+       list.getBoundingClientRect().bottom-row.getBoundingClientRect().bottom>offset));
+    if(row && Math.abs(offset)>1 && (holdSpace || canReserveTarget)) {
+      // On reversal keep the displayed height in flow until the clip and rows finish together.
+      const reserved=holdSpace ? from : to;
+      row.style.setProperty('--motion-row-height',reserved+'px');
       row.classList.add('motion-row');
       const followers=[];
       const limit=innerHeight+Math.abs(offset)+300;
@@ -219,8 +223,9 @@ function product(row,listId) {
       if(favorite) followers.push(favorite);
       for(const element of followers) {
         rowMotion.push(element.animate([
-          {transform:`translate3d(0,${offset}px,0)`},{transform:'translate3d(0,0,0)'}
-        ],{...timing,composite:element.getAnimations().some(a=>a.effect.target===element && a.id==='row-shift')?'add':'replace',id:'row-shift'}));
+          {transform:`translate3d(0,${from-reserved}px,0)`},
+          {transform:`translate3d(0,${to-reserved}px,0)`}
+        ],{...timing,fill:'both',composite:element.getAnimations().some(a=>a.effect.target===element && a.id==='row-shift')?'add':'replace',id:'row-shift'}));
       }
       const full=Math.max(from,to);
       card.style.height=full+'px';
