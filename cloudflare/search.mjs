@@ -3,26 +3,21 @@ async function mercari(keyword) {
   const query=new URLSearchParams({keyword,status:'on_sale'});
   const r=await fetch('https://jp.mercari.com/search?'+query,{signal:deadline()});
   if(!r.ok) throw Error('Mercari unavailable');
-  const items=[];
-  let current=null, grid=false;
-  const cell='[data-testid="search-item-grid"] [data-testid="item-cell"]';
-  const parser=new HTMLRewriter().on('[data-testid="search-item-grid"]',{element(){grid=true;}})
-    .on(cell,{element(el){
-      current={title:'',price:'',url:'',image:''};
-      el.onEndTag(()=>{if(current?.url&&current.title&&items.length<30) items.push(current);current=null;});
-    }})
-    .on(cell+' a[data-testid="thumbnail-link"]',{element(el){
-      const path=el.getAttribute('href')||'';
-      if(current&&/^\/item\/m\d+$/.test(path)){
-        current.url='https://jp.mercari.com'+path;
-        current.image='https://static.mercdn.net/item/detail/orig/photos/'+path.split('/').pop()+'_1.jpg';
-      }
-    }})
-    .on(cell+' [data-testid="thumbnail-item-name"]',{text(chunk){if(current) current.title+=chunk.text;}})
-    .on(cell+' [data-testid="item-tile-price"]',{text(chunk){if(current) current.price+=chunk.text.replace(/[^0-9]/g,'');}});
-  const html=await parser.transform(r).text();
-  if(!grid&&!/該当する商品がありません|検索結果はありません|検索条件に一致する商品が見つかりません/.test(html)) throw Error('Invalid Mercari search page');
+  const html=await r.text(),items=[];
+  const cells=html.split(/<li\b[^>]*\bdata-testid="item-cell"[^>]*>/i).slice(1);
+  for(const part of cells) {
+    const cell=part.split('</li>',1)[0];
+    const id=cell.match(/href="(?:https:\/\/jp\.mercari\.com)?\/item\/(m\d+)"/)?.[1];
+    const raw=cell.match(/data-testid="thumbnail-item-name"[^>]*>([^<]+)/)?.[1] || cell.match(/alt="([^"]+)"/)?.[1]?.replace(/のサムネイル$/,'');
+    if(!id||!raw) continue;
+    const price=cell.match(/(?:¥|￥)(?:\s|<[^>]+>)*([\d,]+)/)?.[1]?.replaceAll(',','');
+    const title=raw.replaceAll('&quot;','"').replaceAll('&#x27;',"'").replaceAll('&amp;','&');
+    items.push({title,price,image:'https://static.mercdn.net/item/detail/orig/photos/'+id+'_1.jpg',url:'https://jp.mercari.com/item/'+id});
+    if(items.length===30) break;
+  }
+  if(!items.length&&!/該当する商品がありません|検索結果はありません|検索条件に一致する商品が見つかりません|検索条件に一致する商品はありません/.test(html.replace(/<script\b[^>]*>[\s\S]*?<\/script>/gi,''))) throw Error('Unrecognized search results');
   return {items};
+
 }
 function mandarakeItems(rows) {
   return rows.filter(i=>/^\d+$/.test(i.idx??i.item_code)&&i.title&&Number(i.adult||0)===0).slice(0,30).map(i=>({
