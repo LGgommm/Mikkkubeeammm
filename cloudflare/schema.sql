@@ -178,3 +178,8 @@ WHEN NOT EXISTS(SELECT 1 FROM listing_push WHERE endpoint=OLD.endpoint)
  AND NOT EXISTS(SELECT 1 FROM restock_push WHERE endpoint=OLD.endpoint) BEGIN
   DELETE FROM push_digest_schedule WHERE endpoint=OLD.endpoint;
 END;
+
+CREATE TABLE IF NOT EXISTS product_search_queue (
+  q TEXT PRIMARY KEY, requested INTEGER NOT NULL, result TEXT
+);
+CREATE INDEX IF NOT EXISTS product_search_time ON product_search_queue(requested);

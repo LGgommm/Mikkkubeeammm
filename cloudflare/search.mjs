@@ -62,10 +62,22 @@ async function mandarake(keyword) {
   const words=normalize(keyword).split(/\s+/);
   return {recentOnly:true,items:mandarakeItems(data.data.filter(i=>words.every(w=>normalize(i.title||'').includes(w))))};
 }
-export async function productSearch(req,ctx,headers) {
+async function queuedSearch(db,q,headers) {
+  const row=await db.prepare("SELECT result FROM product_search_queue WHERE q=? AND requested>=unixepoch()-600").bind(q).first();
+  if(row?.result) return Response.json({items:JSON.parse(row.result)},{headers});
+  if(!row) {
+    await db.batch([
+      db.prepare("DELETE FROM product_search_queue WHERE requested<unixepoch()-600"),
+      db.prepare("INSERT OR IGNORE INTO product_search_queue(q,requested) SELECT ?,unixepoch() WHERE (SELECT COUNT(*) FROM product_search_queue)<100").bind(q)
+    ]);
+  }
+  return Response.json({pending:true},{status:202,headers});
+}
+export async function productSearch(req,ctx,headers,db) {
   const params=new URL(req.url).searchParams;
   const q=(params.get('q')||'').trim(),shop=params.get('shop');
   if(req.method!=='GET'||!q||q.length>80||!['mercari','mandarake'].includes(shop)) return Response.json({},{status:400,headers});
+  if(shop==='mercari'&&params.get('pending')==='1') return queuedSearch(db,q,headers);
   const cacheKey=new URL('/product-search',req.url);
   cacheKey.search=new URLSearchParams({shop,q});
   const cached=await caches.default.match(cacheKey.href);
@@ -82,5 +94,5 @@ export async function productSearch(req,ctx,headers) {
     const result=Response.json(data,{headers:{...headers,'Cache-Control':'public, max-age=60'}});
     ctx.waitUntil(caches.default.put(cacheKey.href,result.clone()));
     return result;
-  } catch {return Response.json({},{status:503,headers});}
+  } catch {if(shop==='mercari') return queuedSearch(db,q,headers); return Response.json({},{status:503,headers});}
 }
