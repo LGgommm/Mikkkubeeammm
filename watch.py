@@ -17,7 +17,8 @@ from mercapi.requests import SearchRequestData as Search
 def normalize(value):
     return ''.join(unicodedata.normalize('NFKC', value).casefold().split())
 
-SHOP = 'https://www.mandarake.co.jp/dir/nkn/'
+NEWS = 'https://www.mandarake.co.jp/dir/nkn/'
+STOREFRONT = 'https://www.mandarake.co.jp/'
 ORDER = 'https://order.mandarake.co.jp/order/'
 DETAIL = ORDER + 'detailPage/item?itemCode='
 AUCTION = 'https://ekizo.mandarake.co.jp/auction/item/itemInfoJa.html?index='
@@ -38,7 +39,7 @@ def page(url, **kwargs):
     return result
 
 def catalogue(word):
-    result = page(ORDER+'listPage/serchKeyWord', params={'shop':1,'soldOut':0,'keyword':word,'categoryCode':'00','lang':'ja'})
+    result = page(ORDER+'listPage/serchKeyWord', params={'soldOut':0,'keyword':word,'categoryCode':'00','lang':'ja'})
     final = urlsplit(result.url)
     if final.hostname != urlsplit(ORDER).hostname or not final.path.startswith('/order/listPage/'):
         raise ValueError('Catalogue unavailable')
@@ -54,56 +55,57 @@ def catalogue(word):
     return rows
 
 def arrivals(stock,terms=()):
-    # The shop's own public widget runs on its Nakano pages and returns zaiko per item.
     from playwright.sync_api import sync_playwright, Error as BrowserError
-    binary = os.environ.get('MARKET_CHROME') or shutil.which('google-chrome') or shutil.which('chromium')
     endpoint = 'https://tools.mandarake.co.jp/tools/newArrivalItems/'
+    # No shop parameter requests the chain-wide feed, including newly added branches.
+    items = []
     try:
-        with sync_playwright() as playwright:
-            browser = playwright.chromium.launch(executable_path=binary)
-            tab = browser.new_page()
-            tab.route('**/*', lambda route: route.continue_() if route.request.is_navigation_request() or
-                      (route.request.url == endpoint or route.request.url.startswith(ORDER+'json/itemlist?')) else route.abort())
-            tab.goto(SHOP,wait_until='domcontentloaded',timeout=25000)
-            if urlsplit(tab.url).hostname != 'www.mandarake.co.jp':
-                raise ValueError('Nakano widget page unavailable')
-            items = tab.evaluate("""async url=>{
-              try {const response=await fetch(url,{method:'POST',headers:{'Content-Type':'application/json'},
-                body:JSON.stringify({shop:1,adult:false,stock_only:false,count:100}),signal:AbortSignal.timeout(15000)});
-              if(!response.ok) throw Error('Nakano widget '+response.status);
-              const payload=await response.json();
-              if(payload.status!=='success' || !Array.isArray(payload.data)) throw Error('Invalid Nakano widget response');
-              return payload.data;} catch {return [];}
-            }""",endpoint)
-            for term in dict.fromkeys(terms):
-                found=tab.evaluate("""term=>new Promise(resolve=>{
-                  const callback='json_callback';
-                  const script=document.createElement('script');
-                  function finish(items) {
-                    clearTimeout(timer);script.remove();delete window[callback];resolve(items);
-                  }
-                  const timer=setTimeout(()=>finish([]),15000);
-                  window[callback]=r=>finish(Array.isArray(r.items)?r.items:[]);
-                  script.onerror=()=>finish([]);
-                  script.src='https://order.mandarake.co.jp/order/json/itemlist?'+new URLSearchParams({
-                    callback,limit:20,offset:0,lang:'ja',keyword:term,category:'00',shop_code:1,urikire_ari:1,adult_condition:0
-                  });
-                  document.head.append(script);
-                })""",term)
-                for item in found:
-                    if str(item.get('shop_code','')).lstrip('0')!='1' or str(item.get('adult',0))=='1':
-                        continue
-                    items.append({'shop':1,'item_code':item.get('idx'),'title':item.get('title'),'price':item.get('price'),
-                                  'thumbnail':urljoin('https://img.mandarake.co.jp/',item.get('thumnail') or ''),
-                                  'zaiko':item.get('zaiko'),'detail':item.get('detail')})
+        result = requests.post(endpoint, json={'adult':False,'stock_only':False,'count':100},
+                               headers={'Origin':STOREFRONT.rstrip('/'),'Referer':STOREFRONT}, timeout=15)
+        result.raise_for_status()
+        payload = result.json()
+        if payload.get('status') == 'success' and isinstance(payload.get('data'),list):
+            items.extend(payload['data'])
+    except (requests.RequestException,ValueError):
+        pass
+    binary = os.environ.get('MARKET_CHROME') or shutil.which('google-chrome') or shutil.which('chromium')
+    try:
+        if terms:
+            with sync_playwright() as playwright:
+                browser = playwright.chromium.launch(executable_path=binary)
+                tab = browser.new_page()
+                tab.route('**/*',lambda route: route.continue_() if route.request.is_navigation_request() or
+                          route.request.url.startswith(ORDER+'json/itemlist?') else route.abort())
+                tab.goto(STOREFRONT,wait_until='domcontentloaded',timeout=25000)
+                for term in dict.fromkeys(terms):
+                    found=tab.evaluate("""term=>new Promise(resolve=>{
+                      const callback='json_callback';
+                      const script=document.createElement('script');
+                      function finish(items) {
+                        clearTimeout(timer);script.remove();delete window[callback];resolve(items);
+                      }
+                      const timer=setTimeout(()=>finish([]),15000);
+                      window[callback]=r=>finish(Array.isArray(r.items)?r.items:[]);
+                      script.onerror=()=>finish([]);
+                      script.src='https://order.mandarake.co.jp/order/json/itemlist?'+new URLSearchParams({
+                        callback,limit:20,offset:0,lang:'ja',keyword:term,category:'00',urikire_ari:1,adult_condition:0
+                      });
+                      document.head.append(script);
+                    })""",term)
+                    for item in found:
+                        if str(item.get('adult',0))=='1':
+                            continue
+                        items.append({'shop':item.get('shop_code'),'item_code':item.get('idx'),'title':item.get('title'),'price':item.get('price'),
+                                      'thumbnail':urljoin('https://img.mandarake.co.jp/',item.get('thumnail') or ''),
+                                      'zaiko':item.get('zaiko'),'detail':item.get('detail')})
     except BrowserError as error:
-        raise ValueError('Nakano widget unavailable') from error
+        if not items: raise ValueError('Mandarake search unavailable') from error
     rows = {}
     for item in items:
         code = str(item.get('item_code',''))
         raw_quantity=item.get('zaiko')
         quantity=str(int(raw_quantity)) if isinstance(raw_quantity,bool) else str(raw_quantity)
-        if str(item.get('shop'))!='1' or not code.isdigit() or not quantity.isdigit():
+        if str(item.get('adult',0))=='1' or not code.isdigit() or not quantity.isdigit():
             continue
         url = DETAIL+code
         stock[url] = {'available':int(quantity)>0,'image':item.get('thumbnail') or ''}
@@ -147,19 +149,30 @@ def article_items(article):
             rows[url] = name
     return rows
 
-def nakano(stock_feed=None,terms=()):
+def mandarake(stock_feed=None,terms=()):
     rows = {}
     try:
         rows.update(arrivals(stock_feed if stock_feed is not None else {},terms))
     except (requests.RequestException,ValueError,KeyError):
         pass
     try:
-        soup = BeautifulSoup(page(SHOP).content,'html.parser',from_encoding='utf-8')
-        articles = dict.fromkeys(urljoin(SHOP,a['href']) for a in soup.select('.post_block a[href]'))
+        auctions = page('https://ekizo.mandarake.co.jp/auction/item/itemsListJa.html')
+        soup = BeautifulSoup(auctions.content,'html.parser',from_encoding='utf-8')
+        for link in soup.select('.title a[href]'):
+            url = product_link(link['href'], auctions.url)
+            title = link.get_text(' ',strip=True)
+            if url and url.startswith(AUCTION) and title:
+                rows[url] = title
+    except requests.RequestException:
+        pass
+    try:
+        soup = BeautifulSoup(page(NEWS).content,'html.parser',from_encoding='utf-8')
+        articles = dict.fromkeys(urljoin(NEWS,a['href']) for a in soup.select('.post_block a[href]'))
         urls = [u for u in articles if re.fullmatch(r'https://(?:www\.)?mandarake\.co\.jp/dir/(?:cos/nkn|nkn)/[^?#]+\.html',u)]
         with ThreadPoolExecutor(max_workers=3) as pool:
             for items in pool.map(article_items,urls[:12]):
-                rows.update(items)
+                for url,title in items.items():
+                    rows.setdefault(url,title)
     except requests.RequestException:
         if not rows: raise
     return list(rows.items())
@@ -291,12 +304,12 @@ async def run():
             else:
                 if feed is None:
                     try:
-                        feed = await asyncio.to_thread(nakano,stock_feed,terms)
+                        feed = await asyncio.to_thread(mandarake,stock_feed,terms)
                     except requests.RequestException:
                         feed = []
                 if word not in searches:
                     searches[word]={}
-                    if not stock_feed:
+                    if not any(all(normalize(t) in normalize(title) for t in word.split()) for _,title in feed):
                         try:
                             searches[word] = catalogue(word)
                         except (requests.RequestException,ValueError):

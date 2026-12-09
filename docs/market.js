@@ -1,5 +1,5 @@
 const el = id => document.getElementById(id);
-const shops = {mercari:'메루카리',nakano:'만다라케 나카노점'};
+const shops = {mercari:'메루카리',nakano:'만다라케'};
 const validDeviceKey = value => typeof value === 'string' && /^[a-f0-9]{64}$/.test(value);
 const cookiePath = new URL('.', location.href).pathname;
 function saveDeviceKey(value) {

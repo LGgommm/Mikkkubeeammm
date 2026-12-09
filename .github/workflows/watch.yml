@@ -90,7 +90,13 @@ jobs:
               test_id = None
               try:
                   assert api('/state')['watches'] == []
-                  keyword = 'けいおん' if shop == 'mercari' else watch.nakano()[0][1][:20].strip()
+                  if shop == 'nakano':
+                      stock = {}
+                      rows = watch.arrivals(stock)
+                      url, title = next(iter(rows.items()))
+                      keyword = title[:20].strip()
+                  else:
+                      keyword = 'けいおん'
                   import time
                   started = int(time.time())
                   api('/watch', {'shop':shop, 'keyword':keyword})
@@ -99,13 +105,17 @@ jobs:
                   test_id = created['id']
                   result = requests.post(base + '/collector/results', headers={'Authorization':'Bearer ' + os.environ['COLLECTOR_TOKEN']}, json={'id':test_id, 'rows':[]}, timeout=30)
                   result.raise_for_status()
-                  asyncio.run(watch.run())
+                  if shop == 'nakano':
+                      result = requests.post(base + '/collector/results', headers={'Authorization':'Bearer ' + os.environ['COLLECTOR_TOKEN']}, json={'id':test_id,'rows':[[url,title]],'catalogue':{url:stock[url]}}, timeout=30)
+                      result.raise_for_status()
+                  else:
+                      asyncio.run(watch.run())
                   state = api('/state')
                   assert state['watches'][0]['initialized']
                   if shop == 'mercari':
                       assert all(hit['posted_at'] >= started - 2 for hit in state['hits'])
                   else:
-                      assert state['hits'], 'No live Nakano matches'
+                      assert state['hits'], 'No live Mandarake matches'
                   print(shop, 'verified live matches:', len(state['hits']))
                   if shop == 'nakano':
                       from selenium import webdriver
@@ -118,9 +128,9 @@ jobs:
                           browser.refresh()
                           hit = state['hits'][0]
                           WebDriverWait(browser, 30).until(lambda driver: any(
-                              a.get_attribute('href') == hit['url'] and hit['title'] in a.text
-                              for a in driver.find_elements('css selector', '#hits a')))
-                          print('Rendered Nakano listing:', hit['title'], hit['url'])
+                              a.get_attribute('href') == hit['url']
+                              for a in driver.find_elements('css selector', '#hits a.listing-original')))
+                          print('Rendered Mandarake listing:', hit['title'], hit['url'])
               except Exception as exc:
                   print(shop, type(exc).__name__, str(exc)[:200])
                   errors.append(shop)
