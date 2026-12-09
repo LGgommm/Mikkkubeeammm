@@ -1,3 +1,4 @@
+import {productSearch} from "./search.mjs";
 const b64 = bytes => btoa(String.fromCharCode(...new Uint8Array(bytes))).replaceAll('+','-').replaceAll('/','_').replace(/=+$/,'');
 const encode = text => b64(new TextEncoder().encode(text));
 async function identity(db) {
@@ -364,6 +365,7 @@ async function stateResponse(req,state) {
 export default {async fetch(req, env, ctx) {
   if(req.method==='OPTIONS') return new Response(null,{status:204,headers:{...responseHeaders,'Access-Control-Max-Age':'86400'}});
   const path = new URL(req.url).pathname;
+  if(path==='/product-search') return productSearch(req,ctx,responseHeaders);
   const key = (req.headers.get('Authorization') || '').replace(/^Bearer /,'');
   const sql = (query,...params) => env.DB.prepare(query).bind(...params);
   if (path.startsWith('/collector/')) {
