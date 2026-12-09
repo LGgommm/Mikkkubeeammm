@@ -13,7 +13,7 @@
   function productLink(item,shop) {
     const link=document.createElement('a');
     const url=new URL(item.url);
-    if(url.protocol!=='https:'||url.hostname!==(shop==='mercari'?'jp.mercari.com':'order.mandarake.co.jp')) return null;
+    if(url.protocol!=='https:'||!(shop==='mercari'?['jp.mercari.com']:['order.mandarake.co.jp','ekizo.mandarake.co.jp']).includes(url.hostname)) return null;
     link.className='search-item';
     link.href=url.href;
     link.target='_blank';
@@ -25,7 +25,7 @@
       link.append(img);
     }
     const label=document.createElement('span');
-    label.textContent=item.title;
+    label.textContent=(item.auction?'[경매] ':'')+item.title;
     if(item.price!=null && item.price!=='' && Number.isFinite(Number(item.price))) {
       const price=document.createElement('strong');
       price.textContent='¥'+Number(item.price).toLocaleString('ko-KR');
@@ -44,7 +44,7 @@
       const data=await response.json();
       if(signal.aborted) return;
       const links=data.items.map(i=>productLink(i,shop)).filter(Boolean);
-      status.textContent=(data.recentOnly?'최근 입고 상품에서 검색 · ':'')+(links.length?links.length+'개':'검색 결과가 없어요.');
+      status.textContent=(data.recentOnly?'일반 매물은 최근 입고분만 검색 · ':data.catalogueUnavailable?'경매만 검색 · ':'')+(links.length?links.length+'개':'검색 결과가 없어요.');
       group.append(...links);
     } catch {
       if(!signal.aborted) status.textContent=name+' 검색을 불러오지 못했어요. 다시 검색해 주세요.';
