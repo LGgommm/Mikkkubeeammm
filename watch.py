@@ -269,16 +269,40 @@ async def collect_mercari_descriptions(session,base,client):
         items=await asyncio.gather(*(read(url) for url in urls[offset:offset+3]))
         session.post(route,json={'items':items},timeout=12).raise_for_status()
 
+def mercari_search_page(keyword):
+    response=page('https://jp.mercari.com/search',params={'keyword':keyword,'status':'on_sale'})
+    soup=BeautifulSoup(response.content,'html.parser',from_encoding='utf-8')
+    grid=soup.select_one('[data-testid="search-item-grid"]')
+    if grid is None:
+        raise ValueError('Missing Mercari search results')
+    items=[]
+    for cell in grid.select('[data-testid="item-cell"]'):
+        link=cell.select_one('a[href]')
+        title=cell.select_one('[data-testid="thumbnail-item-name"]')
+        if not link or not title or not re.fullmatch(r'/item/m\d+',link['href']):
+            continue
+        price=cell.select_one('[data-testid="item-tile-price"]')
+        amount=re.sub(r'[^0-9]','',price.get_text()) if price else ''
+        code=link['href'].split('/')[-1]
+        items.append({'title':title.get_text(strip=True),'url':'https://jp.mercari.com'+link['href'],
+                      'price':int(amount) if amount else None,'image':f'https://static.mercdn.net/item/detail/orig/photos/{code}_1.jpg'})
+        if len(items)==30:
+            break
+    return items
+
 async def service_product_search(session,base,client):
     route=base+'/collector/product-search'
     jobs=session.get(route,timeout=12)
     jobs.raise_for_status()
     async def search(job):
         try:
-            result=await asyncio.wait_for(client.search(job['q'],status=[Search.Status.STATUS_ON_SALE]),15)
-            items=[{'title':i.name,'url':'https://jp.mercari.com/item/'+i.id_,
-                    'price':i.real_price,'image':next(iter(i.thumbnails or []),'')}
-                   for i in result.items if re.fullmatch(r'm\d+',i.id_)][:30]
+            try:
+                result=await asyncio.wait_for(client.search(job['q'],status=[Search.Status.STATUS_ON_SALE]),15)
+                items=[{'title':i.name,'url':'https://jp.mercari.com/item/'+i.id_,
+                        'price':i.real_price,'image':next(iter(i.thumbnails or []),'')}
+                       for i in result.items if re.fullmatch(r'm\d+',i.id_)][:30]
+            except Exception:
+                items=await asyncio.to_thread(mercari_search_page,job['q'])
             await asyncio.to_thread(lambda: session.post(route,json={**job,'items':items},timeout=12).raise_for_status())
         except Exception as error:
             print('Product search:',type(error).__name__,flush=True)
