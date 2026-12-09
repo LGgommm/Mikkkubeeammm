@@ -148,6 +148,17 @@
   @media(prefers-reduced-motion:reduce){ .watch-panel { transition:none; } }
 </style>
 <title>매물 알림</title>
+<style>
+  #product-search {display:flex;gap:6px;border-radius:24px;background:var(--card);padding:4px 5px 4px 14px;margin:12px 0 16px}
+  #product-query {min-width:0;flex:1;background:transparent;color:var(--ink);border:0;font:inherit}
+  #product-results:not([hidden]) ~ .page-track,#product-results:not([hidden]) ~ .bottom-controls {display:none}
+  #market-results h3 {margin:20px 0 8px}
+  #market-results p {color:var(--sub);font-size:14px}
+  .search-item {display:flex;align-items:center;gap:12px;background:var(--card);color:var(--ink);text-decoration:none;border-radius:16px;margin:8px 0;padding:10px;overflow-wrap:anywhere}
+  .search-item img {width:72px;height:72px;flex:none;object-fit:contain;border-radius:10px}
+  .search-item strong {display:block;color:var(--blue);margin-top:4px}
+</style>
+<script defer src="./search.js?v=1"></script>
 </head>
 <body>
 <header class="app-header">
@@ -156,8 +167,16 @@
     <div class="app-actions"><button type="button" id="reload" class="glass-control" aria-label="알림 목록 새로고침" title="새로고침"><svg aria-hidden="true" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 7v5h-5"/><path d="M19.8 11a8 8 0 1 0-2 6.4M20 12l-2.3-5"/></svg></button><button id="add-keyword" class="glass-control" type="button" aria-label="키워드 관리" aria-haspopup="dialog" aria-controls="keyword-dialog"><svg width="22" height="22" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg></button></div>
   </div>
   <h1>매물 알림</h1>
+  <form id="product-search" role="search">
+    <input id="product-query" type="search" enterkeyhint="search" aria-label="두 상점 상품 검색" placeholder="메루카리 · 만다라케 상품 검색" maxlength="80" required>
+    <button class="ios-button ios-button--compact" type="submit">검색</button>
+  </form>
 </header>
 <main>
+<section id="product-results" hidden aria-labelledby="result-heading">
+  <div class="heading"><h2 id="result-heading">검색 결과</h2><button id="exit-search" class="ios-button ios-button--compact" type="button">닫기</button></div>
+  <div id="market-results"></div>
+</section>
 <div class="bottom-controls">
 <div id="feed-filters" role="group" aria-label="매물 필터">
   <div class="filter-tabs"><button id="filter-price-button" class="ios-button ios-button--compact glass-control" type="button" aria-controls="filter-panel-price" aria-expanded="false">가격 (엔)</button><button id="filter-shop-button" class="ios-button ios-button--compact glass-control" type="button" aria-controls="filter-panel-shop" aria-expanded="false">상점</button><button id="filter-word-button" class="ios-button ios-button--compact glass-control" type="button" aria-controls="filter-panel-word" aria-expanded="false">키워드</button></div>
