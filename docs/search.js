@@ -39,9 +39,20 @@
     heading.textContent=name; status.setAttribute('role','status'); status.textContent='검색 중…';
     group.append(heading,status); results.append(group);
     try {
-      const response=await fetch(window.MARKET_API+'/product-search?'+new URLSearchParams({shop,q}),{signal});
-      if(!response.ok) throw Error();
-      const data=await response.json();
+      const url=new URL('/product-search',window.MARKET_API);
+      url.search=new URLSearchParams({shop,q});
+      let data;
+      for(let attempt=0;attempt<45;attempt++) {
+        const response=await fetch(url,{signal});
+        if(!response.ok) throw Error();
+        data=await response.json();
+        if(!data.pending) break;
+        status.textContent='메루카리 수집기에서 검색 중… 결과가 도착하면 자동으로 표시돼요.';
+        url.searchParams.set('pending','1');
+        await new Promise(resolve=>setTimeout(resolve,8000));
+        if(signal.aborted) return;
+      }
+      if(data.pending) throw Error();
       if(signal.aborted) return;
       const links=data.items.map(i=>productLink(i,shop)).filter(Boolean);
       status.textContent=(data.recentOnly?'일반 매물은 최근 입고분만 검색 · ':data.catalogueUnavailable?'경매만 검색 · ':'')+(links.length?links.length+'개':'검색 결과가 없어요.');

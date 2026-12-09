@@ -269,6 +269,23 @@ async def collect_mercari_descriptions(session,base,client):
         items=await asyncio.gather(*(read(url) for url in urls[offset:offset+3]))
         session.post(route,json={'items':items},timeout=12).raise_for_status()
 
+async def service_product_search(session,base,client):
+    route=base+'/collector/product-search'
+    jobs=session.get(route,timeout=12)
+    jobs.raise_for_status()
+    async def search(job):
+        try:
+            result=await asyncio.wait_for(client.search(job['q'],status=[Search.Status.STATUS_ON_SALE]),15)
+            items=[{'title':i.name,'url':'https://jp.mercari.com/item/'+i.id_,
+                    'price':i.real_price,'image':next(iter(i.thumbnails or []),'')}
+                   for i in result.items if re.fullmatch(r'm\d+',i.id_)][:30]
+            await asyncio.to_thread(lambda: session.post(route,json={**job,'items':items},timeout=12).raise_for_status())
+        except Exception as error:
+            print('Product search:',type(error).__name__,flush=True)
+    jobs=jobs.json()
+    for offset in range(0,len(jobs),4):
+        await asyncio.gather(*(search(job) for job in jobs[offset:offset+4]))
+
 async def run():
     base = os.environ['MARKET_API'].rstrip('/')
     session = requests.Session()
@@ -276,6 +293,10 @@ async def run():
     response = session.get(base + '/collector/watches', timeout=30)
     response.raise_for_status()
     client = Mercapi()
+    try:
+        await service_product_search(session,base,client)
+    except requests.RequestException as error:
+        print("Product search queue:",type(error).__name__,flush=True)
     try:
         await collect_mercari_descriptions(session,base,client)
     except requests.RequestException as error:
