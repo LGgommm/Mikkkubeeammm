@@ -23,7 +23,7 @@
   darkAppearance.addEventListener('change', updateStatusBar);
 </script>
 <link rel="manifest" href="./manifest.json">
-<link rel="stylesheet" href="./market.css?v=miku-peek">
+<link rel="stylesheet" href="./market.css?v=original-peek">
 <style>
   .feed-tools,.filter-range,.filter-choices {display:flex;align-items:center;gap:8px}
   .feed-tools {margin-left:auto}
@@ -166,7 +166,16 @@
   </div>
   <h1 class="market-banner">
     <span class="market-peek">
-      <img src="./miku-peek.webp" width="540" height="253" alt="매물 알림">
+      <svg viewBox="133 117 1022 451" role="img" aria-label="매물 알림">
+        <defs>
+          <clipPath id="peek-original">
+            <path d="M261 276H1107C1155 298 1154 369 1144 444C1138 486 1134 522 1138 553L924 552Q921 566 905 562Q899 565 894 561Q884 567 878 561Q867 565 861 561Q849 566 844 553L311 551Q308 568 295 562Q287 566 280 561Q270 565 264 561Q256 565 250 561Q233 567 227 551H184C205 482 209 423 217 372Q226 307 261 276Z"/>
+            <path d="M148 367Q150 365 154 367L186 379Q190 380 187 385L150 373Q146 372 148 367ZM141 417Q143 415 149 416L181 418Q185 419 182 424L145 424Q139 424 141 417ZM146 471L181 458Q186 456 187 461L151 477Q145 478 146 471Z"/>
+          </clipPath>
+        </defs>
+        <image href="./miku-crown.webp" x="0" y="118" width="1199" height="159"/>
+        <image href="./miku-header.jpg" width="1199" height="837" clip-path="url(#peek-original)"/>
+      </svg>
     </span>
   </h1>
   <form id="product-search" class="glass-control" role="search" aria-label="매물 통합 검색">

@@ -82,11 +82,11 @@ body > main {flex:1;display:flex;flex-direction:column;min-width:0}
     background:radial-gradient(ellipse at 50% 60%, rgb(182 184 193 / 25%), transparent 73%);
   }
 }
-.market-peek img {
+.market-peek svg {
   position:relative;
   display:block;
   height:32px;
-  width:auto;
+  width:72.52px;
   transform:scaleX(-1);
 }
 .glass-control {
