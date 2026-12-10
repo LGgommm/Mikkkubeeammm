@@ -131,6 +131,28 @@ body > main {flex:1;display:flex;flex-direction:column;min-width:0}
 #product-query::-webkit-search-cancel-button {-webkit-appearance:none}
 #product-query:focus-visible {outline:none}
 #product-search:has(#product-query:focus-visible) {outline:2px solid var(--blue);outline-offset:2px}
+#recent-search-list {
+  display:grid;
+  gap:1px;
+  list-style:none;
+  margin:0;
+  padding:0;
+  overflow:hidden;
+  border-radius:16px;
+}
+#recent-search-list button {
+  display:block;
+  width:100%;
+  padding:10px 14px;
+  border-radius:0;
+  background:var(--card);
+  color:var(--ink);
+  text-align:start;
+  overflow-wrap:anywhere;
+}
+#recent-search-list button:active {background:var(--selection)}
+#recent-search-list button:focus-visible {outline-offset:-3px}
+.search-empty {color:var(--sub);font-size:14px}
 .page-tabs {
   position:fixed;
   z-index:5;
@@ -141,7 +163,7 @@ body > main {flex:1;display:flex;flex-direction:column;min-width:0}
   padding:4px;
   border-radius:999px;
   display:grid;
-  grid-template-columns:repeat(2,minmax(0,1fr));
+  grid-template-columns:repeat(3,minmax(0,1fr));
 }
 @supports (height:100dvh) {
   .page-tabs {
@@ -166,6 +188,7 @@ body > main {flex:1;display:flex;flex-direction:column;min-width:0}
 }
 .page-tabs button[aria-selected=true] {background:var(--selection);color:var(--blue)}
 .page-tabs button svg {fill:currentColor}
+#search-tab svg {fill:none}
 .page-tabs button[aria-selected=true] svg {color:var(--tint)}
 @media (prefers-reduced-transparency: reduce) {
   .glass-control {background:var(--card);backdrop-filter:none;-webkit-backdrop-filter:none}

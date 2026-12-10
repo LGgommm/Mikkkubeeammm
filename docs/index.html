@@ -23,7 +23,7 @@
   darkAppearance.addEventListener('change', updateStatusBar);
 </script>
 <link rel="manifest" href="./manifest.json">
-<link rel="stylesheet" href="./market.css?v=original-peek">
+<link rel="stylesheet" href="./market.css?v=search-tab">
 <style>
   .feed-tools,.filter-range,.filter-choices {display:flex;align-items:center;gap:8px}
   .feed-tools {margin-left:auto}
@@ -149,14 +149,13 @@
 </style>
 <title>매물 알림</title>
 <style>
-  #product-results:not([hidden]) ~ .page-track,#product-results:not([hidden]) ~ .bottom-controls {display:none}
   #market-results h3 {margin:20px 0 8px}
   #market-results p {color:var(--sub);font-size:14px}
   .search-item {display:flex;align-items:center;gap:12px;background:var(--card);color:var(--ink);text-decoration:none;border-radius:16px;margin:8px 0;padding:10px;overflow-wrap:anywhere}
   .search-item img {width:72px;height:72px;flex:none;object-fit:contain;border-radius:10px}
   .search-item strong {display:block;color:var(--blue);margin-top:4px}
 </style>
-<script defer src="./search.js?v=4"></script>
+<script defer src="./search.js?v=5"></script>
 </head>
 <body>
 <header class="app-header">
@@ -200,24 +199,8 @@
       </svg>
     </span>
   </h1>
-  <form id="product-search" class="glass-control" role="search" aria-label="매물 통합 검색">
-    <button id="submit-search" type="submit" aria-label="검색">
-      <!-- Magnifier from Apple Human Interface Guidelines, Search fields. -->
-      <svg width="18" height="19.5" viewBox="0 0 12 13" aria-hidden="true" fill="currentColor">
-        <path transform="translate(.275391 .992188)" d="M0,4.67578125 C0,5.3203125 0.12109375,5.92480469 0.36328125,6.48925781 C0.60546875,7.05371094 0.94140625,7.55078125 1.37109375,7.98046875 C1.80078125,8.41015625 2.29785156,8.74609375 2.86230469,8.98828125 C3.42675781,9.23046875 4.03125,9.3515625 4.67578125,9.3515625 C5.18359375,9.3515625 5.66796875,9.2734375 6.12890625,9.1171875 C6.58984375,8.9609375 7.01171875,8.74609375 7.39453125,8.47265625 L10.2773438,11.3613281 C10.3476562,11.4277344 10.4248047,11.4775391 10.5087891,11.5107422 C10.5927734,11.5439453 10.6816406,11.5605469 10.7753906,11.5605469 C10.9082031,11.5605469 11.0253906,11.5302734 11.1269531,11.4697266 C11.2285156,11.4091797 11.3076172,11.3261719 11.3642578,11.2207031 C11.4208984,11.1152344 11.4492188,10.9980469 11.4492188,10.8691406 C11.4492188,10.7753906 11.4326172,10.6875 11.3994141,10.6054688 C11.3662109,10.5234375 11.3183594,10.4511719 11.2558594,10.3886719 L8.390625,7.50585938 C8.69140625,7.11523438 8.92675781,6.6796875 9.09667969,6.19921875 C9.26660156,5.71875 9.3515625,5.2109375 9.3515625,4.67578125 C9.3515625,4.03125 9.23046875,3.42675781 8.98828125,2.86230469 C8.74609375,2.29785156 8.41015625,1.80078125 7.98046875,1.37109375 C7.55078125,0.94140625 7.05371094,0.60546875 6.48925781,0.36328125 C5.92480469,0.12109375 5.3203125,0 4.67578125,0 C4.03125,0 3.42675781,0.12109375 2.86230469,0.36328125 C2.29785156,0.60546875 1.80078125,0.94140625 1.37109375,1.37109375 C0.94140625,1.80078125 0.60546875,2.29785156 0.36328125,2.86230469 C0.12109375,3.42675781 0,4.03125 0,4.67578125 Z M1.00195312,4.67578125 C1.00195312,4.16796875 1.09667969,3.69238281 1.28613281,3.24902344 C1.47558594,2.80566406 1.73925781,2.41503906 2.07714844,2.07714844 C2.41503906,1.73925781 2.80566406,1.47558594 3.24902344,1.28613281 C3.69238281,1.09667969 4.16796875,1.00195312 4.67578125,1.00195312 C5.18359375,1.00195312 5.65917969,1.09667969 6.10253906,1.28613281 C6.54589844,1.47558594 6.93554688,1.73925781 7.27148438,2.07714844 C7.60742188,2.41503906 7.87109375,2.80566406 8.0625,3.24902344 C8.25390625,3.69238281 8.34960938,4.16796875 8.34960938,4.67578125 C8.34960938,5.18359375 8.25390625,5.65917969 8.0625,6.10253906 C7.87109375,6.54589844 7.60742188,6.93554688 7.27148438,7.27148438 C6.93554688,7.60742188 6.54589844,7.87109375 6.10253906,8.0625 C5.65917969,8.25390625 5.18359375,8.34960938 4.67578125,8.34960938 C4.16796875,8.34960938 3.69238281,8.25390625 3.24902344,8.0625 C2.80566406,7.87109375 2.41503906,7.60742188 2.07714844,7.27148438 C1.73925781,6.93554688 1.47558594,6.54589844 1.28613281,6.10253906 C1.09667969,5.65917969 1.00195312,5.18359375 1.00195312,4.67578125 Z"/>
-      </svg>
-    </button>
-    <input id="product-query" type="search" enterkeyhint="search" aria-label="메루카리와 만다라케 상품 검색" placeholder="메루카리 · 만다라케 검색" autocapitalize="none" autocomplete="off" spellcheck="false" maxlength="80" required>
-    <button id="clear-search" type="button" aria-label="검색어 지우기" hidden>
-      <svg width="18" height="18" viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" fill-rule="evenodd" d="M12 2a10 10 0 1 1 0 20 10 10 0 0 1 0-20Zm-3.1 5.6-1.3 1.3 3.1 3.1-3.1 3.1 1.3 1.3 3.1-3.1 3.1 3.1 1.3-1.3-3.1-3.1 3.1-3.1-1.3-1.3-3.1 3.1z"/></svg>
-    </button>
-  </form>
 </header>
 <main>
-<section id="product-results" hidden aria-labelledby="result-heading">
-  <div class="heading"><h2 id="result-heading">검색 결과</h2><button id="exit-search" class="ios-button ios-button--compact" type="button">닫기</button></div>
-  <div id="market-results"></div>
-</section>
 <div class="bottom-controls">
 <div id="feed-filters" role="group" aria-label="매물 필터">
   <div class="filter-tabs"><button id="filter-price-button" class="ios-button ios-button--compact glass-control" type="button" aria-controls="filter-panel-price" aria-expanded="false">가격 (엔)</button><button id="filter-shop-button" class="ios-button ios-button--compact glass-control" type="button" aria-controls="filter-panel-shop" aria-expanded="false">상점</button><button id="filter-word-button" class="ios-button ios-button--compact glass-control" type="button" aria-controls="filter-panel-word" aria-expanded="false">키워드</button></div>
@@ -229,6 +212,7 @@
 <nav class="page-tabs glass-control" role="tablist" aria-label="매물 목록 선택">
   <button type="button" role="tab" id="alerts-tab" aria-selected="true" aria-controls="alerts-panel"><svg width="24" height="24" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M18 8a6 6 0 0 0-12 0c0 6-2 7-2 8h16c0-1-2-2-2-8M10 20a2 2 0 0 0 4 0"/></svg><span>매물 알림</span></button>
   <button type="button" role="tab" id="stars-tab" aria-selected="false" aria-controls="stars-panel" tabindex="-1"><svg width="24" height="24" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M7 4h10a1 1 0 0 1 1 1v15l-6-4-6 4V5a1 1 0 0 1 1-1Z"/></svg><span>찜 목록</span></button>
+  <button type="button" role="tab" id="search-tab" aria-selected="false" aria-controls="search-panel" tabindex="-1"><svg width="24" height="24" viewBox="0 0 24 24" aria-hidden="true" stroke="currentColor" stroke-width="1.9"><circle cx="10.5" cy="10.5" r="6.25"/><path d="m15 15 4.5 4.5"/></svg><span>검색</span></button>
 </nav>
 </div>
 <div class="page-track"><div class="page-strip">
@@ -246,6 +230,29 @@
   <div class="heading"><h2>찜한 매물</h2></div>
   <small id="stars-load-status" class="list-load-status" role="status" hidden></small>
   <ul class="products" id="stars"></ul>
+</section>
+<section id="search-panel" role="tabpanel" aria-labelledby="search-tab" inert>
+  <form id="product-search" class="glass-control" role="search" aria-label="매물 통합 검색">
+    <button id="submit-search" type="submit" aria-label="검색">
+      <!-- Magnifier from Apple Human Interface Guidelines, Search fields. -->
+      <svg width="18" height="19.5" viewBox="0 0 12 13" aria-hidden="true" fill="currentColor">
+        <path transform="translate(.275391 .992188)" d="M0,4.67578125 C0,5.3203125 0.12109375,5.92480469 0.36328125,6.48925781 C0.60546875,7.05371094 0.94140625,7.55078125 1.37109375,7.98046875 C1.80078125,8.41015625 2.29785156,8.74609375 2.86230469,8.98828125 C3.42675781,9.23046875 4.03125,9.3515625 4.67578125,9.3515625 C5.18359375,9.3515625 5.66796875,9.2734375 6.12890625,9.1171875 C6.58984375,8.9609375 7.01171875,8.74609375 7.39453125,8.47265625 L10.2773438,11.3613281 C10.3476562,11.4277344 10.4248047,11.4775391 10.5087891,11.5107422 C10.5927734,11.5439453 10.6816406,11.5605469 10.7753906,11.5605469 C10.9082031,11.5605469 11.0253906,11.5302734 11.1269531,11.4697266 C11.2285156,11.4091797 11.3076172,11.3261719 11.3642578,11.2207031 C11.4208984,11.1152344 11.4492188,10.9980469 11.4492188,10.8691406 C11.4492188,10.7753906 11.4326172,10.6875 11.3994141,10.6054688 C11.3662109,10.5234375 11.3183594,10.4511719 11.2558594,10.3886719 L8.390625,7.50585938 C8.69140625,7.11523438 8.92675781,6.6796875 9.09667969,6.19921875 C9.26660156,5.71875 9.3515625,5.2109375 9.3515625,4.67578125 C9.3515625,4.03125 9.23046875,3.42675781 8.98828125,2.86230469 C8.74609375,2.29785156 8.41015625,1.80078125 7.98046875,1.37109375 C7.55078125,0.94140625 7.05371094,0.60546875 6.48925781,0.36328125 C5.92480469,0.12109375 5.3203125,0 4.67578125,0 C4.03125,0 3.42675781,0.12109375 2.86230469,0.36328125 C2.29785156,0.60546875 1.80078125,0.94140625 1.37109375,1.37109375 C0.94140625,1.80078125 0.60546875,2.29785156 0.36328125,2.86230469 C0.12109375,3.42675781 0,4.03125 0,4.67578125 Z M1.00195312,4.67578125 C1.00195312,4.16796875 1.09667969,3.69238281 1.28613281,3.24902344 C1.47558594,2.80566406 1.73925781,2.41503906 2.07714844,2.07714844 C2.41503906,1.73925781 2.80566406,1.47558594 3.24902344,1.28613281 C3.69238281,1.09667969 4.16796875,1.00195312 4.67578125,1.00195312 C5.18359375,1.00195312 5.65917969,1.09667969 6.10253906,1.28613281 C6.54589844,1.47558594 6.93554688,1.73925781 7.27148438,2.07714844 C7.60742188,2.41503906 7.87109375,2.80566406 8.0625,3.24902344 C8.25390625,3.69238281 8.34960938,4.16796875 8.34960938,4.67578125 C8.34960938,5.18359375 8.25390625,5.65917969 8.0625,6.10253906 C7.87109375,6.54589844 7.60742188,6.93554688 7.27148438,7.27148438 C6.93554688,7.60742188 6.54589844,7.87109375 6.10253906,8.0625 C5.65917969,8.25390625 5.18359375,8.34960938 4.67578125,8.34960938 C4.16796875,8.34960938 3.69238281,8.25390625 3.24902344,8.0625 C2.80566406,7.87109375 2.41503906,7.60742188 2.07714844,7.27148438 C1.73925781,6.93554688 1.47558594,6.54589844 1.28613281,6.10253906 C1.09667969,5.65917969 1.00195312,5.18359375 1.00195312,4.67578125 Z"/>
+      </svg>
+    </button>
+    <input id="product-query" type="search" enterkeyhint="search" aria-label="메루카리와 만다라케 상품 검색" placeholder="메루카리 · 만다라케 검색" autocapitalize="none" autocomplete="off" spellcheck="false" maxlength="80" required>
+    <button id="clear-search" type="button" aria-label="검색어 지우기" hidden>
+      <svg width="18" height="18" viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" fill-rule="evenodd" d="M12 2a10 10 0 1 1 0 20 10 10 0 0 1 0-20Zm-3.1 5.6-1.3 1.3 3.1 3.1-3.1 3.1 1.3 1.3 3.1-3.1 3.1 3.1 1.3-1.3-3.1-3.1 3.1-3.1-1.3-1.3-3.1 3.1z"/></svg>
+    </button>
+  </form>
+  <section id="recent-searches" aria-labelledby="recent-searches-heading">
+    <div class="heading"><h2 id="recent-searches-heading">최근 검색어</h2></div>
+    <p id="no-recent-searches" class="search-empty">최근 검색어가 없어요.</p>
+    <ul id="recent-search-list" hidden></ul>
+  </section>
+<section id="product-results" hidden aria-labelledby="result-heading">
+  <div class="heading"><h2 id="result-heading">검색 결과</h2><button id="exit-search" class="ios-button ios-button--compact" type="button">닫기</button></div>
+  <div id="market-results"></div>
+</section>
 </section>
 </div></div>
 
@@ -400,6 +407,7 @@
   const track = document.querySelector('.page-track');
   const strip = track.querySelector('.page-strip');
   const tabs = Array.from(document.querySelectorAll('.page-tabs button'));
+  const lastPage = tabs.length - 1;
   let activePage = 0, gesture, settling;
   function markPage(index) {
     document.getElementById('feed-filters').hidden=index!==0;
@@ -446,7 +454,7 @@
   tabs.forEach((tab, index) => {
     tab.addEventListener('click', () => showPage(index));
     tab.addEventListener('keydown', event => {
-      const targets = {ArrowLeft: 1-index, ArrowRight: 1-index, Home: 0, End: 1};
+      const targets = {ArrowLeft: (index + lastPage) % tabs.length, ArrowRight: (index + 1) % tabs.length, Home: 0, End: lastPage};
       if (!(event.key in targets)) return;
       event.preventDefault();
       const next = targets[event.key];
@@ -476,10 +484,7 @@
         return;
       }
       if (Math.abs(dx) < 8 || Math.abs(dx) < Math.abs(dy) * 1.2) return;
-      if (!event.cancelable) {
-        gesture = undefined;
-        return;
-      }
+      if (!event.cancelable) return;
       gesture.width=track.clientWidth;
       gesture.start=(settling ? pagePosition() : -activePage)*gesture.width;
       gesture.painted=gesture.start;
@@ -495,7 +500,7 @@
     gesture.velocity+=(speed-gesture.velocity)*weight;
     gesture.lastX=touch.clientX;
     gesture.lastTime=event.timeStamp;
-    gesture.position=Math.max(-gesture.width,Math.min(0,gesture.start+dx));
+    gesture.position=Math.max(-lastPage*gesture.width,Math.min(0,gesture.start+dx));
     if(!gesture.frame) {
       const drag=gesture;
       drag.frame=requestAnimationFrame(()=>{
@@ -514,8 +519,10 @@
     const velocity=complete ? drag.velocity*Math.exp(-Math.max(0,time-drag.lastTime-32)/50) : 0;
     const projected=drag.position+velocity*220;
     const flick=Math.abs(velocity)>.35 && Math.abs(drag.position-drag.start)>24;
-    const next=flick ? Number(velocity<0) : Number(projected < -drag.width/2);
-    showPage(complete ? next : activePage,velocity,drag.painted/drag.width);
+    const startPage=Math.round(-drag.start/drag.width);
+    const next=flick ? startPage-Math.sign(velocity) : Math.round(-projected/drag.width);
+    const target=Math.max(0,Math.min(lastPage,next));
+    showPage(complete ? target : activePage,velocity,drag.painted/drag.width);
   }
   track.addEventListener('touchend', event => {
     if (gesture && Array.from(event.changedTouches).some(touch => touch.identifier === gesture.id)) finishSwipe(true,event.timeStamp);

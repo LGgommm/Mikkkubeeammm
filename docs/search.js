@@ -4,11 +4,53 @@
   const clear=document.querySelector('#clear-search');
   const panel=document.querySelector('#product-results');
   const results=document.querySelector('#market-results');
+  const recent=document.querySelector('#recent-searches');
+  const recentList=document.querySelector('#recent-search-list');
+  const emptyRecent=document.querySelector('#no-recent-searches');
+  const historyKey='market:recent-searches';
+  const historyLimit=15;
   let active;
+  let history=loadHistory();
+
+  function loadHistory() {
+    try {
+      const saved=JSON.parse(localStorage.getItem(historyKey));
+      return Array.isArray(saved)
+        ? saved.filter(q=>typeof q==='string' && q.trim() && q.length<=input.maxLength).slice(0,historyLimit)
+        : [];
+    } catch {
+      return [];
+    }
+  }
+  function renderHistory() {
+    const rows=history.map(q=>{
+      const row=document.createElement('li');
+      const button=document.createElement('button');
+      button.type='button';
+      button.textContent=q;
+      button.addEventListener('click',()=>{
+        input.value=q;
+        clear.hidden=false;
+        openSearch(q);
+        document.querySelector('#submit-search').focus({preventScroll:true});
+      });
+      row.append(button);
+      return row;
+    });
+    recentList.replaceChildren(...rows);
+    recentList.hidden=!rows.length;
+    emptyRecent.hidden=rows.length>0;
+  }
+  function rememberQuery(q) {
+    history=[q,...history.filter(previous=>previous!==q)].slice(0,historyLimit);
+    try { localStorage.setItem(historyKey,JSON.stringify(history)); } catch {}
+    renderHistory();
+  }
   function closeSearch() {
     active?.abort();
     active=null;
     panel.hidden=true;
+    recent.hidden=false;
     results.replaceChildren();
   }
   function productLink(item,shop) {
@@ -62,16 +104,21 @@
       if(!signal.aborted) status.textContent=name+' 검색을 불러오지 못했어요. 다시 검색해 주세요.';
     }
   }
-  form.addEventListener('submit',e=>{
-    e.preventDefault();
-    const q=input.value.trim();
+  function openSearch(q) {
     closeSearch();
     if(!q) return;
     active=new AbortController();
+    rememberQuery(q);
     input.blur();
+    recent.hidden=true;
     panel.hidden=false;
+    window.scrollTo(0,0);
     searchShop('mercari','메루카리',q,active.signal);
     searchShop('mandarake','만다라케',q,active.signal);
+  }
+  form.addEventListener('submit',e=>{
+    e.preventDefault();
+    openSearch(input.value.trim());
   });
   function syncQuery() {
     clear.hidden=!input.value;
@@ -90,6 +137,7 @@
     resetQuery();
     document.querySelector('#submit-search').focus();
   });
+  renderHistory();
   syncQuery();
   window.addEventListener('pageshow',syncQuery);
 })();
