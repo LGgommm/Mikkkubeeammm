@@ -59,8 +59,7 @@ body > main {flex:1;display:flex;flex-direction:column;min-width:0}
 .market-banner {
   display:flex;
   align-items:center;
-  min-height:41px;
-  margin:0 0 20px;
+  margin:0 0 14px;
   line-height:0;
   pointer-events:none;
 }
@@ -85,8 +84,8 @@ body > main {flex:1;display:flex;flex-direction:column;min-width:0}
 .market-peek svg {
   position:relative;
   display:block;
-  height:32px;
-  width:72.52px;
+  height:42px;
+  width:auto;
   transform:scaleX(-1);
 }
 .glass-control {
