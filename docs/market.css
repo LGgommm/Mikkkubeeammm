@@ -95,6 +95,11 @@ body > main {flex:1;display:flex;flex-direction:column;min-width:0}
     mask-image:none;
   }
 }
+.app-toolbar,.market-peek {filter:var(--header-item-filter, none)}
+.app-toolbar:has(:focus-visible) {filter:none}
+@media (prefers-reduced-transparency: reduce) {
+  .app-toolbar,.market-peek {filter:none}
+}
 .app-toolbar {display:flex;align-items:center;justify-content:space-between;gap:8px;margin:2px 0 14px}
 .app-actions {display:flex;gap:8px}
 .market-banner {

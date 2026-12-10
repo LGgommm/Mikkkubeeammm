@@ -23,7 +23,7 @@
   darkAppearance.addEventListener('change', updateStatusBar);
 </script>
 <link rel="manifest" href="./manifest.json">
-<link rel="stylesheet" href="./market.css?v=frosted-header">
+<link rel="stylesheet" href="./market.css?v=scroll-header-blur">
 <style>
   .feed-tools,.filter-range,.filter-choices {display:flex;align-items:center;gap:8px}
   .feed-tools {margin-left:auto}
@@ -404,6 +404,20 @@
     if (trigger.getAttribute('aria-expanded')==='false') closeKeywords();
     else { setMenu(false); trigger.focus(); }
   });
+  const appHeader=document.querySelector('.app-header');
+  let headerBlur=0, headerBlurFrame=0;
+  function updateHeaderBlur() {
+    headerBlurFrame=0;
+    const blur=Math.round(Math.max(0,Math.min(1,window.scrollY/72))*18)/10;
+    if(blur===headerBlur) return;
+    headerBlur=blur;
+    if(blur) appHeader.style.setProperty('--header-item-filter','blur('+blur+'px)');
+    else appHeader.style.removeProperty('--header-item-filter');
+  }
+  window.addEventListener('scroll',()=>{
+    if(!headerBlurFrame) headerBlurFrame=requestAnimationFrame(updateHeaderBlur);
+  },{passive:true});
+  updateHeaderBlur();
   const track = document.querySelector('.page-track');
   const strip = track.querySelector('.page-strip');
   const tabs = Array.from(document.querySelectorAll('.page-tabs button'));
