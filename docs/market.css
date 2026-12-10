@@ -13,6 +13,7 @@
   --fill: #eeeef3;
   --separator: rgb(60 60 67 / 16%);
   --glass: rgb(255 255 255 / 82%);
+  --header-frost: rgb(242 242 247 / 70%);
   --glass-edge: rgb(255 255 255 / 88%);
   --glass-shadow: rgb(28 39 63 / 15%);
   --peek-groove-shadow: rgb(41 50 67 / 47%);
@@ -36,6 +37,7 @@
     --fill: #2c2c2e;
     --separator: rgb(255 255 255 / 14%);
     --glass: rgb(43 43 46 / 84%);
+    --header-frost: rgb(0 0 0 / 66%);
     --glass-edge: rgb(255 255 255 / 16%);
     --glass-shadow: rgb(0 0 0 / 36%);
     --peek-groove-shadow: rgb(53 71 76 / 26%);
@@ -44,7 +46,11 @@
   }
 }
 *{box-sizing:border-box}
-html {overscroll-behavior-x:none}
+html {
+  --header-top-inset:max(10px, env(safe-area-inset-top));
+  overscroll-behavior-x:none;
+  scroll-padding-top:calc(var(--header-top-inset) + 134px);
+}
 body {
   max-width: 650px;
   min-height:100vh;
@@ -52,12 +58,43 @@ body {
   display:flex;
   flex-direction:column;
   margin: 0 auto;
-  padding: max(10px, env(safe-area-inset-top)) max(var(--gutter), env(safe-area-inset-right)) calc(96px + env(safe-area-inset-bottom)) max(var(--gutter), env(safe-area-inset-left));
+  padding: 0 max(var(--gutter), env(safe-area-inset-right)) calc(96px + env(safe-area-inset-bottom)) max(var(--gutter), env(safe-area-inset-left));
   background: var(--bg);
   color: var(--ink);
   font: 17px / 1.35 var(--system-font);
 }
 body > main {flex:1;display:flex;flex-direction:column;min-width:0}
+.app-header {
+  position:sticky;
+  top:0;
+  z-index:4;
+  padding-top:var(--header-top-inset);
+}
+.app-header::before {
+  content:"";
+  position:absolute;
+  z-index:-1;
+  top:0;
+  right:calc(-1 * max(var(--gutter), env(safe-area-inset-right)));
+  left:calc(-1 * max(var(--gutter), env(safe-area-inset-left)));
+  bottom:-16px;
+  pointer-events:none;
+  background:var(--header-frost);
+  -webkit-backdrop-filter:blur(14px) saturate(140%);
+  backdrop-filter:blur(14px) saturate(140%);
+  -webkit-mask-image:linear-gradient(#000 0 calc(100% - 40px), transparent);
+  mask-image:linear-gradient(#000 0 calc(100% - 40px), transparent);
+}
+@media (prefers-reduced-transparency: reduce) {
+  .app-header::before {
+    bottom:0;
+    background:var(--bg);
+    -webkit-backdrop-filter:none;
+    backdrop-filter:none;
+    -webkit-mask-image:none;
+    mask-image:none;
+  }
+}
 .app-toolbar {display:flex;align-items:center;justify-content:space-between;gap:8px;margin:2px 0 14px}
 .app-actions {display:flex;gap:8px}
 .market-banner {
