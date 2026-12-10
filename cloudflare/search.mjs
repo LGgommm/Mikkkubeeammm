@@ -79,21 +79,35 @@ async function surugaya(keyword) {
   return {items};
 }
 function mandarakeItems(rows) {
-  return rows.filter(i=>/^\d+$/.test(i.idx??i.item_code)&&i.title&&Number(i.adult||0)===0).slice(0,30).map(i=>({
-    title:i.title,price:i.price,image:new URL(i.thumbnail||i.thumnail||'','https://img.mandarake.co.jp/').href,
-    url:'https://order.mandarake.co.jp/order/detailPage/item?itemCode='+(i.idx??i.item_code)
-  }));
+  return rows.filter(i=>/^\d+$/.test(i.idx??i.item_code)&&typeof i.title==='string'&&i.title.trim()&&Number(i.adult||0)===0).map(i=>{
+    const thumbnail=i.thumbnail || i.thumnail || '';
+    let image='';
+    try {
+      const url=new URL(thumbnail,'https://img.mandarake.co.jp/');
+      if(thumbnail && url.origin==='https://img.mandarake.co.jp') image=url.href;
+    } catch {}
+    return {title:i.title,price:i.price,image,branch:String(i.shop??i.shop_code??''),
+      url:'https://order.mandarake.co.jp/order/detailPage/item?itemCode='+(i.idx??i.item_code)};
+  });
+}
+const normalize = value=>value.normalize('NFKC').toLowerCase().replace(/[\u3041-\u3096]/g,c=>String.fromCharCode(c.charCodeAt(0)+0x60));
+const compact=value=>normalize(value).replace(/[\s\p{P}\p{S}]+/gu,'');
+function titleMatcher(keyword) {
+  const query=normalize(keyword).trim();
+  const words=query.split(/\s+/).map(compact).filter(Boolean);
+  if(!words.length) return title=>normalize(title).includes(query);
+  return title=>{const key=compact(title);return words.every(word=>key.includes(word));};
 }
 async function auctionSearch(keyword) {
   const endpoint='https://ekizo.mandarake.co.jp/auction/item/itemsListJa.html';
   const r=await fetch(endpoint+'?'+new URLSearchParams({keywords:1,t:0,q:keyword}),{signal:deadline()});
   if(!r.ok) throw Error();
-  const items=[], words=keyword.normalize('NFKC').toLowerCase().split(/\s+/);
+  const items=[], matches=titleMatcher(keyword);
   let row;
   const parser=new HTMLRewriter().on('.block',{element(e){
     const item={auction:true,title:'',price:'',image:'',url:''};
     row=item;
-    e.onEndTag(()=>{if(item.url&&words.every(w=>item.title.normalize('NFKC').toLowerCase().includes(w))&&items.length<20) items.push(item);});
+    e.onEndTag(()=>{if(item.url&&matches(item.title)&&items.length<20) items.push(item);});
   }}).on('.block .title a',{element(e){
     const href=e.getAttribute('href')||'';
     if(row&&/^itemInfoJa\.html\?index=\d+$/.test(href)) row.url=new URL(href,endpoint).href;
@@ -104,34 +118,68 @@ async function auctionSearch(keyword) {
   return items;
 }
 
+// Branch IDs are the published shop IDs in Mandarake's store feeds. A single
+// chain-wide window can be dominated by a few branches adding many items.
+const mandarakeBranches=[1,4,6,7,11,23,26,27,28,29,30,32,33,34,35,36,55];
+async function mandarakeArrivals(shop) {
+  const response=await fetch('https://tools.mandarake.co.jp/tools/newArrivalItems/',{
+    method:'POST',signal:deadline(4200),headers:{'Content-Type':'application/json',Origin:'https://www.mandarake.co.jp',Referer:'https://www.mandarake.co.jp/'},
+    body:JSON.stringify({shop,count:100,adult:false,stock_only:true})
+  });
+  if(!response.ok) throw Error('Mandarake arrivals HTTP '+response.status);
+  const data=await response.json();
+  if(!Array.isArray(data.data) || data.status && data.status!=='success') throw Error('Invalid Mandarake arrivals');
+  return mandarakeItems(data.data.slice(0,100));
+}
+async function recentMandarake(requestUrl,ctx) {
+  const key=new URL('/recent-mandarake-by-branch-v1',requestUrl).href;
+  const cached=await caches.default.match(key);
+  if(cached) return cached.json();
+
+  const rows=new Map();
+  let checked=0;
+  // Fan out in four small groups and share the snapshot across keywords.
+  const groups=Array.from({length:5},(_,offset)=>mandarakeBranches.filter((_,index)=>index%5===offset));
+  await Promise.all(groups.map(async group=>{
+    for(const shop of group) {
+      try {
+        for(const item of await mandarakeArrivals(shop)) rows.set(item.url,item);
+        checked++;
+      } catch {}
+    }
+  }));
+  if(!checked) {
+    for(const item of await mandarakeArrivals(undefined)) rows.set(item.url,item);
+  }
+  const data={items:[...rows.values()],checked};
+  const ttl=checked>=12?150:35;
+  ctx.waitUntil(caches.default.put(key,Response.json(data,{headers:{'Cache-Control':'public, max-age='+ttl}})));
+  return data;
+}
+
 async function mandarake(keyword,requestUrl,ctx) {
   const params=new URLSearchParams({callback:'json_callback',limit:30,offset:0,keyword,lang:'ja',category:'00',urikire_ari:0,adult_condition:0});
   try {
-    const r=await fetch('https://order.mandarake.co.jp/order/json/itemlist?'+params,{signal:deadline(4200),headers:{Referer:'https://www.mandarake.co.jp/'}});
+    const r=await fetch('https://order.mandarake.co.jp/order/json/itemlist?'+params,{signal:deadline(3000),redirect:'error',headers:{Referer:'https://www.mandarake.co.jp/'}});
     if(!r.ok) throw Error();
     const json=(await r.text()).trim().replace(/^json_callback\s*\(/,'').replace(/\)\s*;?\s*$/,'');
     const data=JSON.parse(json);
-    if(Array.isArray(data.items)) return {items:mandarakeItems(data.items)};
+    if(Array.isArray(data.items)) return {items:mandarakeItems(data.items).slice(0,30)};
   } catch {}
-  const key=new URL('/recent-mandarake-cache-v1',requestUrl).href;
-  const cached=await caches.default.match(key);
-  let data;
-  if(cached) data=await cached.json();
-  else {
-    const r=await fetch('https://tools.mandarake.co.jp/tools/newArrivalItems/',{method:'POST',signal:deadline(),headers:{'Content-Type':'application/json',Origin:'https://www.mandarake.co.jp',Referer:'https://www.mandarake.co.jp/'},body:JSON.stringify({count:100,adult:false,stock_only:true})});
-    if(!r.ok) throw Error();
-    data=await r.json();
-    if(Array.isArray(data.data)) ctx.waitUntil(caches.default.put(key,Response.json(data,{headers:{'Cache-Control':'public, max-age=45'}})));
-  }
-  if(!Array.isArray(data.data)) throw Error();
-  const normalize=s=>s.normalize('NFKC').toLowerCase();
-  const words=normalize(keyword).split(/\s+/);
-  return {recentOnly:true,items:mandarakeItems(data.data.filter(i=>words.every(w=>normalize(i.title||'').includes(w))))};
+  const {items,checked}=await recentMandarake(requestUrl,ctx);
+  const matches=titleMatcher(keyword);
+  return {recentOnly:true,branchesChecked:checked,totalBranches:mandarakeBranches.length,items:items.filter(i=>matches(i.title)).slice(0,30)};
 }
 async function queuedSearch(db,q,shop,headers) {
   const table=shop==='surugaya'?'surugaya_search_queue':'product_search_queue';
   const row=await db.prepare(`SELECT result FROM ${table} WHERE q=? AND requested>=unixepoch()-600`).bind(q).first();
-  if(row?.result) return Response.json({items:JSON.parse(row.result)},{headers});
+  if(row?.result) {
+    const saved=JSON.parse(row.result);
+    if(Array.isArray(saved)) return Response.json({items:saved},{headers});
+    if(saved.unavailable && saved.until>Date.now()/1000) return Response.json({sourceUnavailable:true},{status:503,headers});
+    await db.prepare(`DELETE FROM ${table} WHERE q=? AND result=?`).bind(q,row.result).run();
+    return queuedSearch(db,q,shop,headers);
+  }
   if(!row) {
     await db.batch([
       db.prepare(`DELETE FROM ${table} WHERE requested<unixepoch()-600`),
@@ -144,7 +192,7 @@ export async function productSearch(req,ctx,headers,db) {
   const params=new URL(req.url).searchParams;
   const q=(params.get('q')||'').trim(),shop=params.get('shop');
   if(req.method!=='GET'||!q||q.length>80||!['mercari','mandarake','surugaya'].includes(shop)) return Response.json({},{status:400,headers});
-  const cacheKey=new URL('/product-search-cache-v2',req.url);
+  const cacheKey=new URL('/product-search-cache-v3',req.url);
   cacheKey.search=new URLSearchParams({shop,q});
   const cached=await caches.default.match(cacheKey.href);
   if(cached) return cached;
