@@ -48,12 +48,38 @@ function iconButton(label,path,action) {
   control.innerHTML=controlIcon(path);
   return control;
 }
-function favoriteButton(row,saved) {
+function setFavoriteButton(control,saved) {
+  const label=saved?'찜 해제':'찜';
+  control.setAttribute('aria-label',label);
+  control.title=label;
+  control.setAttribute('aria-pressed',String(saved));
+}
+function favoriteButton(row,saved,fromSearch=false) {
   const control=iconButton(saved?'찜 해제':'찜',
     'M7 4h10a1 1 0 0 1 1 1v15l-6-4-6 4V5a1 1 0 0 1 1-1Z',
     ()=>api('/favorite',{url:row.url,add:!saved}));
   control.classList.add('favorite-button');
-  control.setAttribute('aria-pressed',String(saved));
+  setFavoriteButton(control,saved);
+  if(fromSearch) {
+    control.dataset.searchFavorite=row.url;
+    control.onclick=async()=>{
+      if(control.disabled) return;
+      const add=control.getAttribute('aria-pressed')==='false';
+      const feedback=el('search-card-status');
+      feedback.hidden=true;
+      control.disabled=true;
+      try {
+        await api(add?'/favorite-link':'/favorite',add?{url:row.url}:{url:row.url,add:false},AbortSignal.timeout(15000));
+        setFavoriteButton(control,add);
+        await refresh();
+      } catch {
+        feedback.textContent='찜 목록을 변경하지 못했어요. 다시 눌러 주세요.';
+        feedback.hidden=false;
+      } finally {
+        control.disabled=false;
+      }
+    };
+  }
   return control;
 }
 function list(id,rows,make,empty) {
@@ -101,6 +127,12 @@ const mediaObserver=new IntersectionObserver(entries=>{
 function deferMedia(target,load) {
   mediaLoaders.set(target,load);
   mediaObserver.observe(target);
+}
+function releaseProductMedia(container) {
+  for(const thumb of container.querySelectorAll('.thumb')) {
+    mediaObserver.unobserve(thumb);
+    mediaLoaders.delete(thumb);
+  }
 }
 function listingDetails(url,original=false) {
   const key=url+(original?' original':' translation');
@@ -169,7 +201,7 @@ function product(row,listId) {
       else apply();
     });
   }
-  price.textContent=match ? '¥'+match[1] : '가격 확인';
+  price.textContent=Number.isFinite(row.price) ? '¥'+row.price.toLocaleString('ko-KR') : match ? '¥'+match[1] : '가격 확인';
   const source=document.createElement('small');
   source.className='source';
   const host=new URL(row.url).hostname;
@@ -183,8 +215,8 @@ function product(row,listId) {
     updateListingAge(time);
     source.append(' ',time);
   }
-  const auction=host==='ekizo.mandarake.co.jp';
-  if(auction) {
+  const mandarakeAuction=host==='ekizo.mandarake.co.jp';
+  if(mandarakeAuction || row.auction) {
     const label=document.createElement('span');
     label.className='auction-label';
     label.textContent='경매 상품';
@@ -209,7 +241,7 @@ function product(row,listId) {
     if(!reveal) return card.getBoundingClientRect().height;
     // The following row marks the boundary actually displayed by the compositor.
     const next=card.parentElement?.nextElementSibling;
-    if(next) return next.getBoundingClientRect().top-card.getBoundingClientRect().top;
+    if(next && getComputedStyle(next.parentElement).display!=='grid') return next.getBoundingClientRect().top-card.getBoundingClientRect().top;
     const progress=reveal.animation.effect.getComputedTiming().progress ?? 0;
     return reveal.from+(reveal.to-reveal.from)*progress;
   }
@@ -233,7 +265,7 @@ function product(row,listId) {
     const canReserveTarget=row?.nextElementSibling && (offset<0 ||
       (document.documentElement.scrollHeight-innerHeight-scrollY>offset &&
        list.getBoundingClientRect().bottom-row.getBoundingClientRect().bottom>offset));
-    if(row && Math.abs(offset)>1 && (holdSpace || canReserveTarget)) {
+    if(row && getComputedStyle(list).display!=='grid' && Math.abs(offset)>1 && (holdSpace || canReserveTarget)) {
       // On reversal keep the displayed height in flow until the clip and rows finish together.
       const reserved=holdSpace ? from : to;
       row.style.setProperty('--motion-row-height',reserved+'px');
@@ -498,13 +530,13 @@ function product(row,listId) {
   }
   const url=new URL(row.url);
   const item=url.pathname.match(/^\/item\/(m\d+)$/);
-  if(row.image && url.hostname==='order.mandarake.co.jp') photo(row.image);
-  if(url.hostname==='jp.mercari.com' && item) photo('https://static.mercdn.net/item/detail/orig/photos/'+item[1]+'_1.jpg');
-  if(auction) {
+  if(row.image && (url.hostname==='order.mandarake.co.jp' || listId.startsWith('search-'))) photo(row.image);
+  else if(url.hostname==='jp.mercari.com' && item) photo('https://static.mercdn.net/item/detail/orig/photos/'+item[1]+'_1.jpg');
+  if(mandarakeAuction && (!row.image || !Number.isFinite(row.price))) {
     deferMedia(thumb,()=>{
       auctionCard(url).then(data=>{
         if(!thumb.isConnected) return;
-        if(data.image) photo(data.image);
+        if(data.image && (!row.image || !listId.startsWith('search-'))) photo(data.image);
         if(data.price) price.textContent='경매 '+data.price;
       }).catch(()=>{});
     });
@@ -795,10 +827,7 @@ function productList(id,rows,make,empty,signature) {
     pendingProductRenders.set(id,setTimeout(()=>productList(id,rows,make,empty,signature),80));
     return;
   }
-  for(const thumb of el(id).querySelectorAll('.thumb')) {
-    mediaObserver.unobserve(thumb);
-    mediaLoaders.delete(thumb);
-  }
+  releaseProductMedia(el(id));
   list(id,rows,make,empty);
   productSnapshots.set(id,snapshot);
 }
@@ -1014,6 +1043,9 @@ function renderListState(state) {
   }
   feedHits=hits;
   feedSaved=saved;
+  for(const control of document.querySelectorAll('[data-search-favorite]')) {
+    setFavoriteButton(control,saved.has(control.dataset.searchFavorite));
+  }
   availableWords=[...new Set([...groups.keys(),...hits.map(row=>row.keyword)].filter(Boolean))];
   if(!el('filter-panel-word').inert) showChoices();
   renderFeed();

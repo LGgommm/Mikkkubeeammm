@@ -8,6 +8,8 @@
   const recentList=document.querySelector('#recent-search-list');
   const emptyRecent=document.querySelector('#no-recent-searches');
   const historyKey='market:recent-searches';
+  const layoutKey='market:search-columns';
+  const layoutOptions=panel.querySelectorAll('[data-columns]');
   const historyLimit=15;
   let active;
   let history=loadHistory();
@@ -51,36 +53,53 @@
     active=null;
     panel.hidden=true;
     recent.hidden=false;
+    releaseProductMedia(results);
     results.replaceChildren();
+    el('search-card-status').hidden=true;
   }
-  function productLink(item,shop) {
-    const link=document.createElement('a');
-    const url=new URL(item.url);
-    if(url.protocol!=='https:'||!(shop==='mercari'?['jp.mercari.com']:['order.mandarake.co.jp','ekizo.mandarake.co.jp']).includes(url.hostname)) return null;
-    link.className='search-item';
-    link.href=url.href;
-    link.target='_blank';
-    link.rel='noopener noreferrer';
-    if(item.image?.startsWith('https://')) {
-      const img=new Image();
-      img.alt=''; img.loading='lazy'; img.src=item.image;
-      img.onerror=()=>img.remove();
-      link.append(img);
-    }
-    const label=document.createElement('span');
-    label.textContent=(item.auction?'[경매] ':'')+item.title;
-    if(item.price!=null && item.price!=='' && Number.isFinite(Number(item.price))) {
-      const price=document.createElement('strong');
-      price.textContent='¥'+Number(item.price).toLocaleString('ko-KR');
-      label.append(price);
-    }
-    link.append(label);
-    return link;
+  function searchCard(item,shop) {
+    if(typeof item?.title!=='string' || typeof item.url!=='string' || !item.title.trim()) return null;
+    let url;
+    try { url=new URL(item.url); } catch { return null; }
+    const hosts=shop==='mercari'?['jp.mercari.com']:['order.mandarake.co.jp','ekizo.mandarake.co.jp'];
+    if(url.protocol!=='https:' || !hosts.includes(url.hostname)) return null;
+    const row={
+      title:item.title,
+      url:url.href,
+      shop:shop==='mercari'?'mercari':'nakano',
+      image:typeof item.image==='string' && item.image.startsWith('https://') ? item.image : '',
+      price:item.price==null || item.price==='' ? undefined : Number(item.price),
+      posted_at:Number.isFinite(item.posted_at) ? item.posted_at : undefined,
+      auction:Boolean(item.auction)
+    };
+    const entry=document.createElement('li');
+    entry.append(product(row,'search-'+shop),favoriteButton(row,feedSaved.has(row.url),true));
+    return entry;
+  }
+  function setColumns(columns) {
+    results.dataset.columns=columns;
+    for(const button of layoutOptions) button.setAttribute('aria-pressed',String(button.dataset.columns===columns));
+  }
+  try { setColumns(localStorage.getItem(layoutKey)==='2'?'2':'1'); }
+  catch { setColumns('1'); }
+  for(const button of layoutOptions) {
+    button.addEventListener('click',()=>{
+      setColumns(button.dataset.columns);
+      try { localStorage.setItem(layoutKey,button.dataset.columns); } catch {}
+    });
   }
   async function searchShop(shop,name,q,signal) {
-    const group=document.createElement('section'), heading=document.createElement('h3'), status=document.createElement('p');
-    heading.textContent=name; status.setAttribute('role','status'); status.textContent='검색 중…';
-    group.append(heading,status); results.append(group);
+    const group=document.createElement('section'), heading=document.createElement('div');
+    const title=document.createElement('h3'), status=document.createElement('small');
+    const listings=document.createElement('ul');
+    heading.className='heading';
+    listings.className='products';
+    title.textContent=name;
+    status.setAttribute('role','status');
+    status.textContent='검색 중…';
+    heading.append(title,status);
+    group.append(heading,listings);
+    results.append(group);
     try {
       const url=new URL('/product-search',window.MARKET_API);
       url.search=new URLSearchParams({shop,q});
@@ -97,9 +116,9 @@
       }
       if(data.pending) throw Error();
       if(signal.aborted) return;
-      const links=data.items.map(i=>productLink(i,shop)).filter(Boolean);
-      status.textContent=(data.recentOnly?'일반 매물은 최근 입고분만 검색 · ':data.catalogueUnavailable?'경매만 검색 · ':'')+(links.length?links.length+'개':'검색 결과가 없어요.');
-      group.append(...links);
+      const cards=data.items.map(item=>searchCard(item,shop)).filter(Boolean);
+      status.textContent=(data.recentOnly?'일반 매물은 최근 입고분만 검색 · ':data.catalogueUnavailable?'경매만 검색 · ':'')+(cards.length?cards.length+'개':'검색 결과가 없어요.');
+      listings.append(...cards);
     } catch {
       if(!signal.aborted) status.textContent=name+' 검색을 불러오지 못했어요. 다시 검색해 주세요.';
     }
@@ -128,14 +147,11 @@
     input.value='';
     syncQuery();
   }
+  input.addEventListener('focus',()=>{recent.hidden=false;});
   input.addEventListener('input',syncQuery);
   clear.addEventListener('click',()=>{
     resetQuery();
     input.focus();
-  });
-  document.querySelector('#exit-search').addEventListener('click',()=>{
-    resetQuery();
-    document.querySelector('#submit-search').focus();
   });
   renderHistory();
   syncQuery();
