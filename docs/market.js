@@ -148,6 +148,21 @@ function listingDetails(url,original=false) {
   }
   return productDetails.get(key);
 }
+const listingLayoutSettlers=new WeakMap();
+function settleListingLayouts(container,except) {
+  for(const card of container.querySelectorAll('.listing-card.animating')) {
+    if(card!==except) listingLayoutSettlers.get(card)?.();
+  }
+}
+function moveSearchGridCard(row,open) {
+  row.style.removeProperty('--search-expanded-order');
+  if(!open || !row.closest('#market-results[data-columns="2"]')) return;
+  const neighbor=Array.from(row.parentElement.children).find(item=>
+    item.offsetTop===row.offsetTop && item.offsetLeft<row.offsetLeft
+  );
+  if(neighbor) row.style.setProperty('--search-expanded-order',String(Number(getComputedStyle(neighbor).order)-1));
+}
+
 function product(row,listId) {
   const key=JSON.stringify([listId,row.keyword,row.url]);
   const card=document.createElement('div');
@@ -330,7 +345,7 @@ function product(row,listId) {
     for(const copy of fadingLabels.values()) copy.remove();
     fadingLabels.clear();
   }
-  function finishLayout() {
+  function finishLayout(animatePending=true) {
     clearFadingLabels();
     releaseRows();
     interrupted=false;
@@ -339,17 +354,33 @@ function product(row,listId) {
     const update=pendingDescription;
     pendingDescription=undefined;
     if(update) {
-      if(description.hidden) update();
+      if(description.hidden || !animatePending) update();
       else animateLayout(update);
     }
   }
 
+  listingLayoutSettlers.set(card,()=>{
+    layoutVersion++;
+    for(const animation of animations) animation.cancel();
+    animations=[];
+    finishLayout(false);
+  });
+
   function animateLayout(update,moveContents=false) {
+    const row=card.parentElement;
+    const grid=moveContents && row?.closest('#market-results[data-columns="2"]') ? row.parentElement : null;
+    if(grid) settleListingLayouts(grid,card);
     const oldDescription=description.getBoundingClientRect();
     const oldOpacity=description.hidden ? 0 : Number(getComputedStyle(description).opacity);
     const descriptionWasVisible=!description.hidden;
     const descriptionBefore=text.textContent;
     const canAnimate=!reduceListingMotion.matches && card.getClientRects().length>0;
+    const surface=grid && row.querySelector('.search-card-surface');
+    const favorite=grid && row.querySelector('.favorite-button');
+    const gridElements=grid && canAnimate
+      ? [...Array.from(grid.children).filter(item=>item!==row),surface,favorite].filter(Boolean)
+        .map(element=>[element,element.getBoundingClientRect()])
+      : [];
     const photo=media.querySelector('img');
     const visual=photo?.naturalWidth ? photo : media;
     const targets=canAnimate && moveContents
@@ -392,7 +423,20 @@ function product(row,listId) {
         ? Math.max(110,Math.min(listingTransition.duration,listingTransition.duration*distance/toggleDistance))
         : listingTransition.duration
     } : descriptionTransition;
-    if(Math.abs(fromHeight-toHeight)>1) {
+    if(grid) {
+      for(const [element,before] of gridElements) {
+        const after=element.getBoundingClientRect();
+        if((before.bottom<0 && after.bottom<0) || (before.top>innerHeight && after.top>innerHeight)) continue;
+        const dx=before.left-after.left,dy=before.top-after.top;
+        const sx=element===surface ? before.width/after.width : 1;
+        const sy=element===surface ? before.height/after.height : 1;
+        if(!dx && !dy && sx===1 && sy===1) continue;
+        animations.push(element.animate([
+          {transformOrigin:'top left',transform:`translate3d(${dx}px,${dy}px,0) scale(${sx},${sy})`},
+          {transformOrigin:'top left',transform:'none'}
+        ],timing));
+      }
+    } else if(Math.abs(fromHeight-toHeight)>1) {
       animateHeight(fromHeight,toHeight,timing);
     }
     for(const [index,element] of targets.entries()) {
@@ -515,7 +559,10 @@ function product(row,listId) {
     const open=toggle.getAttribute('aria-expanded')==='false';
     if(open) expandedProducts.add(key);
     else expandedProducts.delete(key);
-    animateLayout(()=>showExpanded(open),true);
+    animateLayout(()=>{
+      if(listId.startsWith('search-')) moveSearchGridCard(card.parentElement,open);
+      showExpanded(open);
+    },true);
   };
   showExpanded(expandedProducts.has(key));
   function photo(url) {

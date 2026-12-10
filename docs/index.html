@@ -23,7 +23,7 @@
   darkAppearance.addEventListener('change', updateStatusBar);
 </script>
 <link rel="manifest" href="./manifest.json">
-<link rel="stylesheet" href="./market.css?v=search-cards">
+<link rel="stylesheet" href="./market.css?v=search-grid">
 <style>
   .feed-tools,.filter-range,.filter-choices {display:flex;align-items:center;gap:8px}
   .feed-tools {margin-left:auto}
@@ -148,7 +148,7 @@
   @media(prefers-reduced-motion:reduce){ .watch-panel { transition:none; } }
 </style>
 <title>매물 알림</title>
-<script defer src="./search.js?v=6"></script>
+<script defer src="./search.js?v=7"></script>
 </head>
 <body>
 <header class="app-header">
@@ -305,7 +305,7 @@
   </form>
 </div>
 </main>
-<script src="./config.js"></script><script src="./market.js?v=search-cards"></script>
+<script src="./config.js"></script><script src="./market.js?v=search-grid"></script>
 <script>
   for (const sheet of document.querySelectorAll('.app-sheet')) {
     const grabber = sheet.querySelector('.sheet-grabber');

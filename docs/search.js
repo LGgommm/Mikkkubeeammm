@@ -57,7 +57,7 @@
     results.replaceChildren();
     el('search-card-status').hidden=true;
   }
-  function searchCard(item,shop) {
+  function searchCard(item,shop,index) {
     if(typeof item?.title!=='string' || typeof item.url!=='string' || !item.title.trim()) return null;
     let url;
     try { url=new URL(item.url); } catch { return null; }
@@ -73,10 +73,15 @@
       auction:Boolean(item.auction)
     };
     const entry=document.createElement('li');
-    entry.append(product(row,'search-'+shop),favoriteButton(row,feedSaved.has(row.url),true));
+    const surface=document.createElement('div');
+    surface.className='search-card-surface';
+    surface.setAttribute('aria-hidden','true');
+    entry.style.setProperty('--search-card-order',String(index*2));
+    entry.append(surface,product(row,'search-'+shop),favoriteButton(row,feedSaved.has(row.url),true));
     return entry;
   }
   function setColumns(columns) {
+    if(results.dataset.columns!==columns) settleListingLayouts(results);
     results.dataset.columns=columns;
     for(const button of layoutOptions) button.setAttribute('aria-pressed',String(button.dataset.columns===columns));
   }
@@ -116,7 +121,7 @@
       }
       if(data.pending) throw Error();
       if(signal.aborted) return;
-      const cards=data.items.map(item=>searchCard(item,shop)).filter(Boolean);
+      const cards=data.items.map((item,index)=>searchCard(item,shop,index)).filter(Boolean);
       status.textContent=(data.recentOnly?'일반 매물은 최근 입고분만 검색 · ':data.catalogueUnavailable?'경매만 검색 · ':'')+(cards.length?cards.length+'개':'검색 결과가 없어요.');
       listings.append(...cards);
     } catch {

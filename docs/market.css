@@ -189,7 +189,7 @@ body > main {flex:1;display:flex;flex-direction:column;min-width:0}
 }
 .search-layout-options button[aria-pressed=true] {background:var(--card);color:var(--blue)}
 #market-results .heading {margin-top:12px}
-#market-results .heading h3 {margin:0;color:var(--sub);font-size:15px}
+#market-results .heading h3 {flex:none;margin:0;color:var(--sub);font-size:15px}
 #search-card-status {display:block;margin:0 4px 8px;color:var(--destructive)}
 #market-results[data-columns="2"] .products:has(>li) {
   display:grid;
@@ -200,11 +200,24 @@ body > main {flex:1;display:flex;flex-direction:column;min-width:0}
   border-radius:0;
   overflow:visible;
 }
+#market-results .products > li {
+  content-visibility:visible;
+  contain-intrinsic-size:none;
+}
+.search-card-surface {display:none}
 #market-results[data-columns="2"] .products > li {
-  background:var(--card);
+  order:var(--search-expanded-order, var(--search-card-order));
+  min-width:0;
+}
+#market-results[data-columns="2"] .products > li:has(> .listing-card.expanded) {grid-column:1 / -1}
+#market-results[data-columns="2"] .products > li:has(> .listing-card.animating) {z-index:1}
+#market-results[data-columns="2"] .search-card-surface {
+  display:block;
+  position:absolute;
+  inset:0;
   border-radius:20px;
-  overflow:clip;
-  contain-intrinsic-block-size:auto 240px;
+  background:var(--card);
+  pointer-events:none;
 }
 #market-results[data-columns="2"] .products li + li::before {content:none}
 #market-results[data-columns="2"] .listing-layout {
@@ -215,9 +228,14 @@ body > main {flex:1;display:flex;flex-direction:column;min-width:0}
 }
 #market-results[data-columns="2"] .thumb {
   grid-area:1/1;
-  height:auto;
-  aspect-ratio:1;
+  height:0;
+  padding-top:100%;
 }
+#market-results[data-columns="2"] .listing-card.expanded .thumb {
+  height:clamp(170px,58vw,290px);
+  padding:0;
+}
+#market-results[data-columns="2"] .listing-card.animating {overflow:visible}
 #market-results[data-columns="2"] .item-title {grid-area:2/1;font-size:15px;-webkit-line-clamp:2}
 #market-results[data-columns="2"] .listing-card strong {grid-area:3/1;font-size:18px}
 #market-results[data-columns="2"] .source {grid-area:4/1;padding:0 36px 0 0}
