@@ -23,7 +23,7 @@
   darkAppearance.addEventListener('change', updateStatusBar);
 </script>
 <link rel="manifest" href="./manifest.json">
-<link rel="stylesheet" href="./market.css?v=scrolling-header">
+<link rel="stylesheet" href="./market.css?v=soft-scroll-edges">
 <style>
   .feed-tools,.filter-range,.filter-choices {display:flex;align-items:center;gap:8px}
   .feed-tools {margin-left:auto}
@@ -404,14 +404,14 @@
     else { setMenu(false); trigger.focus(); }
   });
   const appHeader=document.querySelector('.app-header');
-  let headerBlur=0, headerBlurFrame=0;
+  let headerBlurStep=0, headerBlurFrame=0;
   function updateHeaderBlur() {
     headerBlurFrame=0;
-    const blur=Math.round(Math.max(0,Math.min(1,window.scrollY/72))*18)/10;
-    if(blur===headerBlur) return;
-    headerBlur=blur;
-    appHeader.style.setProperty('--header-frost-opacity',blur/1.8);
-    if(blur) appHeader.style.setProperty('--header-item-filter','blur('+blur+'px)');
+    const step=Math.round(Math.max(0,Math.min(1,window.scrollY/72))*18);
+    if(step===headerBlurStep) return;
+    headerBlurStep=step;
+    document.body.style.setProperty('--edge-frost-opacity',step/18);
+    if(step) appHeader.style.setProperty('--header-item-filter','blur('+(step*0.05).toFixed(2)+'px)');
     else appHeader.style.removeProperty('--header-item-filter');
   }
   window.addEventListener('scroll',()=>{

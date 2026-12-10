@@ -18,7 +18,7 @@
   --glass-recess: rgb(114 121 147 / 10%);
   --wash-cool: rgb(190 211 252 / 26%);
   --wash-warm: rgb(223 208 244 / 23%);
-  --header-frost: rgb(242 242 247 / 70%);
+  --edge-frost: rgb(242 242 247 / 44%);
   --glass-edge: rgb(255 255 255 / 88%);
   --glass-shadow: rgb(28 39 63 / 15%);
   --glass-control-shadow: inset 0 1px 0 var(--glass-edge), 0 2px 6px -2px var(--glass-shadow);
@@ -52,7 +52,7 @@
     --glass-recess: rgb(255 255 255 / 8%);
     --wash-cool: rgb(60 88 145 / 17%);
     --wash-warm: rgb(98 61 129 / 15%);
-    --header-frost: rgb(0 0 0 / 66%);
+    --edge-frost: rgb(0 0 0 / 40%);
     --glass-edge: rgb(255 255 255 / 16%);
     --glass-shadow: rgb(0 0 0 / 36%);
     --peek-groove-shadow: rgb(53 71 76 / 26%);
@@ -63,8 +63,10 @@
 *{box-sizing:border-box}
 html {
   --header-top-inset:max(10px, env(safe-area-inset-top));
+  --top-edge-fade:10px;
+  --bottom-edge-inset:max(8px, env(safe-area-inset-bottom));
   overscroll-behavior-x:none;
-  scroll-padding-top:calc(var(--header-top-inset) + 20px);
+  scroll-padding-top:calc(var(--header-top-inset) + var(--top-edge-fade));
 }
 body {
   max-width: 650px;
@@ -85,31 +87,42 @@ body > main {flex:1;display:flex;flex-direction:column;min-width:0}
 .app-header {
   padding-top:var(--header-top-inset);
 }
-.app-header::before {
+body::before,body::after {
   content:"";
   position:fixed;
   z-index:4;
-  inset:0 0 auto;
+  inset-inline:0;
   width:min(100%,650px);
-  height:calc(var(--header-top-inset) + 20px);
   margin-inline:auto;
-  opacity:var(--header-frost-opacity,0);
+  opacity:var(--edge-frost-opacity,0);
   pointer-events:none;
-  background:var(--header-frost);
-  -webkit-backdrop-filter:blur(14px) saturate(140%);
-  backdrop-filter:blur(14px) saturate(140%);
-  -webkit-mask-image:linear-gradient(#000 0 var(--header-top-inset), transparent);
-  mask-image:linear-gradient(#000 0 var(--header-top-inset), transparent);
+  background:var(--edge-frost);
+  --edge-fade-stops:#000, rgb(0 0 0 / 80%) 28%, rgb(0 0 0 / 36%) 62%, rgb(0 0 0 / 10%) 85%, transparent;
+  -webkit-backdrop-filter:blur(6px);
+  backdrop-filter:blur(6px);
+  -webkit-mask-image:linear-gradient(var(--edge-direction), var(--edge-fade-stops));
+  mask-image:linear-gradient(var(--edge-direction), var(--edge-fade-stops));
+}
+body::before {
+  top:0;
+  height:calc(var(--header-top-inset) + var(--top-edge-fade));
+  --edge-direction:to bottom;
+}
+body::after {
+  bottom:0;
+  height:calc(var(--bottom-edge-inset) + 34px);
+  --edge-direction:to top;
 }
 @media (prefers-reduced-transparency: reduce) {
-  .app-header::before {
-    height:var(--header-top-inset);
+  body::before,body::after {
     background:var(--bg);
     -webkit-backdrop-filter:none;
     backdrop-filter:none;
     -webkit-mask-image:none;
     mask-image:none;
   }
+  body::before {height:var(--header-top-inset)}
+  body::after {height:var(--bottom-edge-inset)}
 }
 .app-toolbar,.market-peek {filter:var(--header-item-filter, none)}
 .app-toolbar:has(:focus-visible) {filter:none}
