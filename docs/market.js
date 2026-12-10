@@ -221,7 +221,8 @@ function product(row,listId) {
   source.className='source';
   const host=new URL(row.url).hostname;
   const surugaya=host==='www.suruga-ya.jp';
-  const sourceName=row.searchShopName || (host==='jp.mercari.com' ? shops.mercari : ['ekizo.mandarake.co.jp','order.mandarake.co.jp'].includes(host) ? shops.nakano : surugaya ? '스루가야' : host);
+  const yahooSurugaya=host==='store.shopping.yahoo.co.jp' && new URL(row.url).pathname.match(/^\/suruga-ya\/([a-z0-9_-]{6,40})\.html$/i);
+  const sourceName=row.searchShopName || (host==='jp.mercari.com' ? shops.mercari : ['ekizo.mandarake.co.jp','order.mandarake.co.jp'].includes(host) ? shops.nakano : surugaya ? '스루가야' : yahooSurugaya ? '스루가야 · Yahoo점' : host);
   if(row.searchShopName) {
     const name=document.createElement('span');
     name.className='search-source-name';
@@ -596,6 +597,7 @@ function product(row,listId) {
   if(row.image && (url.hostname==='order.mandarake.co.jp' || listId.startsWith('search-'))) photo(row.image);
   else if(url.hostname==='jp.mercari.com' && item) photo('https://static.mercdn.net/item/detail/orig/photos/'+item[1]+'_1.jpg');
   else if(surugaya && /^\/product\/detail\/[\da-z]{6,20}$/i.test(url.pathname)) photo('https://www.suruga-ya.jp/database/photo.php?size=m&shinaban='+url.pathname.split('/').pop());
+  else if(yahooSurugaya) photo('https://item-shopping.c.yimg.jp/i/j/suruga-ya_'+yahooSurugaya[1]);
   if(mandarakeAuction && (!row.image || !Number.isFinite(row.price))) {
     deferMedia(thumb,()=>{
       auctionCard(url).then(data=>{

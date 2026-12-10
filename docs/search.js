@@ -117,8 +117,9 @@
     if(typeof item?.title!=='string' || typeof item.url!=='string' || !item.title.trim()) return null;
     let url;
     try { url=new URL(item.url); } catch { return null; }
+    const yahoo=shop==='surugaya' && url.hostname==='store.shopping.yahoo.co.jp' && /^\/suruga-ya\/[a-z0-9_-]{6,40}\.html$/i.test(url.pathname);
     const validPath=shop==='mercari'?url.hostname==='jp.mercari.com' && /^\/item\/m\d+$/.test(url.pathname)
-      :shop==='surugaya'?url.hostname==='www.suruga-ya.jp' && /^\/product\/detail\/[\da-z]{6,20}$/i.test(url.pathname)
+      :shop==='surugaya'?yahoo || url.hostname==='www.suruga-ya.jp' && /^\/product\/detail\/[\da-z]{6,20}$/i.test(url.pathname)
       :url.hostname==='order.mandarake.co.jp' && url.pathname==='/order/detailPage/item' && /^\d+$/.test(url.searchParams.get('itemCode')||'') || url.hostname==='ekizo.mandarake.co.jp' && url.pathname==='/auction/item/itemInfoJa.html' && /^\d+$/.test(url.searchParams.get('index')||'');
     if(url.protocol!=='https:' || url.username || url.password || url.port || !validPath) return null;
     const price=typeof item.price==='string' ? item.price.trim().replace(/[,￥¥円\s]/g,'') : item.price;
@@ -128,7 +129,7 @@
       url:url.href,
       shop,
       rank,
-      searchShopName:shop==='mandarake' && Object.hasOwn(mandarakeBranches,item.branch) ? storeNames[shop]+' · '+mandarakeBranches[item.branch] : storeNames[shop],
+      searchShopName:yahoo?'스루가야 · Yahoo점':shop==='mandarake' && Object.hasOwn(mandarakeBranches,item.branch) ? storeNames[shop]+' · '+mandarakeBranches[item.branch] : storeNames[shop],
       image:typeof item.image==='string' && item.image.startsWith('https://') ? item.image : '',
       price:Number.isFinite(amount) && amount>=0 ? amount : undefined,
       posted_at:Number.isFinite(item.posted_at) && item.posted_at>0 && item.posted_at<Date.now()/1000+3600 ? item.posted_at : undefined,
@@ -182,12 +183,13 @@
       }
       else if(data.failed && data.sourceUnavailable) limited.push(storeNames[shop]+' 사이트에 연결할 수 없음');
       else if(data.failed) failures.push(storeNames[shop]);
+      else if(data.storeChannel==='yahoo') limited.push('스루가야는 Yahoo 공식점 재고·가격');
       else if(data.recentOnly || data.catalogueUnavailable) limited.push(data.catalogueUnavailable?'만다라케 경매만 검색':data.branchesChecked?'만다라케 '+data.branchesChecked+'개 점포 최근 입고분':'만다라케 최근 입고분만 검색');
     }
     const mandarake=responses.get('mandarake');
     mandarakeLink.hidden=!enabled('mandarake') || !(mandarake?.failed || mandarake?.recentOnly || mandarake?.catalogueUnavailable);
     const surugaya=responses.get('surugaya');
-    surugayaLink.hidden=!enabled('surugaya') || !(surugaya?.failed || surugaya?.pending);
+    surugayaLink.hidden=!enabled('surugaya') || !(surugaya?.failed || surugaya?.pending || surugaya?.storeChannel==='yahoo');
     const notFullySearched=failures.length || limited.length;
     const state=inverted?'최고가는 최저가 이상으로 입력해 주세요.':visible?`${visible}개 매물`:pending.length?'매물 찾는 중…':!sortedRows.length && notFullySearched?'확인된 매물이 없어요.':'조건에 맞는 매물이 없어요.';
     searchStatus.textContent=[state,visible && pending.length?'추가 매물 찾는 중…':'',...limited,failures.length?failures.join(' · ')+' 불러오기 실패':''].filter(Boolean).join(' · ');
