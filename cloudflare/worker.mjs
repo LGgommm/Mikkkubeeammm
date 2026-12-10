@@ -1,4 +1,4 @@
-import {productSearch} from "./search.mjs";
+import {productSearch,yahooSurugayaProduct} from "./search.mjs";
 const b64 = bytes => btoa(String.fromCharCode(...new Uint8Array(bytes))).replaceAll('+','-').replaceAll('/','_').replace(/=+$/,'');
 const encode = text => b64(new TextEncoder().encode(text));
 async function identity(db) {
@@ -58,6 +58,8 @@ function favoriteProduct(value) {
     const item=url.pathname.match(/^\/product\/detail\/([\da-z]{6,20})$/i);
     return item ? {url:url.origin+'/product/detail/'+item[1],label:'스루가야 상품 '+item[1]} : null;
   }
+  const yahoo=yahooSurugayaProduct(url);
+  if(yahoo) return {url:url.origin+'/suruga-ya/'+yahoo+'.html',label:'스루가야 Yahoo점 상품 '+yahoo};
   const catalogue=url.hostname==='order.mandarake.co.jp' && url.pathname==='/order/detailPage/item';
   const auction=url.hostname==='ekizo.mandarake.co.jp' && url.pathname==='/auction/item/itemInfoJa.html';
   if(!catalogue && !auction) return null;
