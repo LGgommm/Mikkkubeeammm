@@ -46,7 +46,7 @@ function surugayaId(href) {
 async function surugaya(keyword) {
   const query=new URLSearchParams({category:'',search_word:keyword,adult_s:'2'});
   const response=await fetch(surugayaOrigin+'/search?'+query,{signal:deadline(8000),headers:{'Accept-Language':'ja'}});
-  if(!response.ok) throw Error('Surugaya unavailable');
+  if(!response.ok) throw Error('Surugaya HTTP '+response.status);
   const items=[], seen=new Set();
   let row=null, hit='';
   const parser=new HTMLRewriter()
@@ -128,13 +128,14 @@ async function mandarake(keyword,requestUrl,ctx) {
   const words=normalize(keyword).split(/\s+/);
   return {recentOnly:true,items:mandarakeItems(data.data.filter(i=>words.every(w=>normalize(i.title||'').includes(w))))};
 }
-async function queuedSearch(db,q,headers) {
-  const row=await db.prepare("SELECT result FROM product_search_queue WHERE q=? AND requested>=unixepoch()-600").bind(q).first();
+async function queuedSearch(db,q,shop,headers) {
+  const table=shop==='surugaya'?'surugaya_search_queue':'product_search_queue';
+  const row=await db.prepare(`SELECT result FROM ${table} WHERE q=? AND requested>=unixepoch()-600`).bind(q).first();
   if(row?.result) return Response.json({items:JSON.parse(row.result)},{headers});
   if(!row) {
     await db.batch([
-      db.prepare("DELETE FROM product_search_queue WHERE requested<unixepoch()-600"),
-      db.prepare("INSERT OR IGNORE INTO product_search_queue(q,requested) SELECT ?,unixepoch() WHERE (SELECT COUNT(*) FROM product_search_queue)<100").bind(q)
+      db.prepare(`DELETE FROM ${table} WHERE requested<unixepoch()-600`),
+      db.prepare(`INSERT OR IGNORE INTO ${table}(q,requested) SELECT ?,unixepoch() WHERE (SELECT COUNT(*) FROM ${table})<100`).bind(q)
     ]);
   }
   return Response.json({pending:true},{status:202,headers});
@@ -154,10 +155,10 @@ export async function productSearch(req,ctx,headers,db) {
     return result;
   }
   async function fallback() {
-    const result=await queuedSearch(db,q,headers);
+    const result=await queuedSearch(db,q,shop,headers);
     return result.status===200 ? cache(await result.json()) : result;
   }
-  if(shop==='mercari'&&params.get('pending')==='1') return fallback();
+  if(shop!=='mandarake'&&params.get('pending')==='1') return fallback();
   try {
     let data;
     if(shop==='mercari') data=await mercari(q);
@@ -169,5 +170,9 @@ export async function productSearch(req,ctx,headers,db) {
       if(auctions.status==='fulfilled') data.items.push(...auctions.value);
     }
     return cache(data);
-  } catch {if(shop==='mercari') return fallback(); return Response.json({},{status:503,headers});}
+  } catch(error) {
+    if(shop==='surugaya') console.warn('Surugaya search queued:',error.message);
+    if(shop!=='mandarake') return fallback();
+    return Response.json({},{status:503,headers});
+  }
 }

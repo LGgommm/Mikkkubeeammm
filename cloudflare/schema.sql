@@ -183,3 +183,8 @@ CREATE TABLE IF NOT EXISTS product_search_queue (
   q TEXT PRIMARY KEY, requested INTEGER NOT NULL, result TEXT
 );
 CREATE INDEX IF NOT EXISTS product_search_time ON product_search_queue(requested);
+
+CREATE TABLE IF NOT EXISTS surugaya_search_queue (
+  q TEXT PRIMARY KEY, requested INTEGER NOT NULL, result TEXT
+);
+CREATE INDEX IF NOT EXISTS surugaya_search_time ON surugaya_search_queue(requested);

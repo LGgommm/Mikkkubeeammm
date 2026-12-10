@@ -375,13 +375,17 @@ export default {async fetch(req, env, ctx) {
   if (path.startsWith('/collector/')) {
     if (!env.COLLECTOR_TOKEN || key !== env.COLLECTOR_TOKEN) return reply({},403);
     if(path==='/collector/product-search' && req.method==='GET') {
-      const rows=await sql("SELECT q,requested FROM product_search_queue WHERE result IS NULL AND requested>=unixepoch()-600 ORDER BY requested LIMIT 12").all();
-      return reply(rows.results);
+      const results=await env.DB.batch([
+        sql("SELECT q,requested,'mercari' AS shop FROM product_search_queue WHERE result IS NULL AND requested>=unixepoch()-600 ORDER BY requested LIMIT 12"),
+        sql("SELECT q,requested,'surugaya' AS shop FROM surugaya_search_queue WHERE result IS NULL AND requested>=unixepoch()-600 ORDER BY requested LIMIT 8")
+      ]);
+      return reply(results.flatMap(({results})=>results).sort((a,b)=>a.requested-b.requested));
     }
     if(path==='/collector/product-search' && req.method==='POST') {
-      const {q,requested,items}=await req.json();
-      if(!Array.isArray(items)||items.length>30) return reply({},400);
-      await sql("UPDATE product_search_queue SET result=? WHERE q=? AND requested=?",JSON.stringify(items),q,requested).run();
+      const {q,requested,items,shop='mercari'}=await req.json();
+      if(!['mercari','surugaya'].includes(shop)||typeof q!=='string'||!q.trim()||q.length>80||!Number.isInteger(requested)||!Array.isArray(items)||items.length>30) return reply({},400);
+      const table=shop==='surugaya'?'surugaya_search_queue':'product_search_queue';
+      await sql(`UPDATE ${table} SET result=? WHERE q=? AND requested=?`,JSON.stringify(items),q,requested).run();
       return reply({ok:true});
     }
     if (path==='/collector/list-health' && req.method==='GET') {
