@@ -322,6 +322,8 @@ body::after {
 #market-search-status {margin:0 4px 10px;color:var(--sub);font-size:13px}
 #market-search-status:empty {display:none}
 .store-search-link {margin:0 4px 10px;text-decoration:none}
+.search-more {display:flex;width:max-content;max-width:100%;margin:16px auto 4px}
+.search-more:disabled {opacity:.65}
 #market-results .source {display:flex;align-items:baseline;flex-wrap:wrap;gap:1px 8px}
 .search-source-name {font-weight:650;color:var(--ink)}
 .search-source-time {font-size:11px}
