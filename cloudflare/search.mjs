@@ -45,7 +45,7 @@ function surugayaId(href) {
 }
 async function surugaya(keyword) {
   const query=new URLSearchParams({category:'',search_word:keyword,adult_s:'2'});
-  const response=await fetch(surugayaOrigin+'/search?'+query,{signal:deadline(8000),headers:{'Accept-Language':'ja'}});
+  const response=await fetch(surugayaOrigin+'/search?'+query,{signal:deadline(3500),headers:{'Accept-Language':'ja'}});
   if(!response.ok) throw Error('Surugaya HTTP '+response.status);
   const items=[], seen=new Set();
   let row=null, hit='';
@@ -77,6 +77,51 @@ async function surugaya(keyword) {
   await parser.transform(response).arrayBuffer();
   if(!items.length && !/該当件数\s*[:：]\s*0件/.test(hit)) throw Error('Unrecognized Surugaya results');
   return {items};
+}
+
+const yahooSurugayaStore='https://store.shopping.yahoo.co.jp/suruga-ya/';
+export function yahooSurugayaProduct(url) {
+  if(url.origin!=='https://store.shopping.yahoo.co.jp' || url.username || url.password) return '';
+  return url.pathname.match(/^\/suruga-ya\/([a-z0-9_-]{6,40})\.html$/i)?.[1] || '';
+}
+async function surugayaYahoo(keyword) {
+  const page=yahooSurugayaStore+'search.html?'+new URLSearchParams({p:keyword});
+  const response=await fetch(page,{signal:deadline(8000),redirect:'error',headers:{Accept:'text/html'}});
+  if(!response.ok) throw Error('Surugaya Yahoo HTTP '+response.status);
+  const html=await response.text();
+  const state=html.match(/<script\b[^>]*\bid=["']__NEXT_DATA__["'][^>]*>([\s\S]*?)<\/script>/i)?.[1];
+  if(!state) throw Error('Surugaya Yahoo search data missing');
+  const data=JSON.parse(state);
+  const store=data.props?.initialState?.bff;
+  if(store?.storeResultHeader?.url!==yahooSurugayaStore || data.query?.p!==keyword)
+    throw Error('Unexpected Surugaya Yahoo search');
+  const blocks=Object.values(store.searchResults?.items||{}).flat();
+  const rows=blocks.flatMap(block=>block?.type==='RESULT'&&Array.isArray(block.content?.items)?block.content.items:[]);
+  const seen=new Set(), items=[];
+  for(const row of rows) {
+    if(row?.storeId!=='suruga-ya' || typeof row.name!=='string' || !row.name.trim() || !Number.isSafeInteger(row.price) || row.price<=0) continue;
+    const stock=row.quickView?.stock;
+    if(/在庫なし|売り切れ|品切れ/.test(stock?.noTypeText||'')) continue;
+    try {
+      const product=yahooSurugayaProduct(new URL(row.url));
+      if(!product || seen.has(product)) continue;
+      seen.add(product);
+      const image=row.image?.imageUrl;
+      items.push({title:row.name.trim(),url:yahooSurugayaStore+product+'.html',price:row.price,channel:'yahoo',
+        image:typeof image==='string' && /^https:\/\/(?:item-)?shopping\.c\.yimg\.jp\//.test(image)?image:''});
+      if(items.length===30) break;
+    } catch {}
+  }
+  if(!items.length && store.searchResultHeader?.hitCount!==0 && !rows.length)
+    throw Error('Unrecognized Surugaya Yahoo results');
+  return {items,storeChannel:'yahoo'};
+}
+async function searchSurugaya(keyword) {
+  try {return await surugaya(keyword);}
+  catch (mainError) {
+    try {return await surugayaYahoo(keyword);}
+    catch (backupError) {throw Error(mainError.message+'; '+backupError.message);}
+  }
 }
 function mandarakeItems(rows) {
   return rows.filter(i=>/^\d+$/.test(i.idx??i.item_code)&&typeof i.title==='string'&&i.title.trim()&&Number(i.adult||0)===0).map(i=>{
@@ -192,7 +237,7 @@ export async function productSearch(req,ctx,headers,db) {
   const params=new URL(req.url).searchParams;
   const q=(params.get('q')||'').trim(),shop=params.get('shop');
   if(req.method!=='GET'||!q||q.length>80||!['mercari','mandarake','surugaya'].includes(shop)) return Response.json({},{status:400,headers});
-  const cacheKey=new URL('/product-search-cache-v3',req.url);
+  const cacheKey=new URL('/product-search-cache-v4',req.url);
   cacheKey.search=new URLSearchParams({shop,q});
   const cached=await caches.default.match(cacheKey.href);
   if(cached) return cached;
@@ -210,7 +255,7 @@ export async function productSearch(req,ctx,headers,db) {
   try {
     let data;
     if(shop==='mercari') data=await mercari(q);
-    else if(shop==='surugaya') data=await surugaya(q);
+    else if(shop==='surugaya') data=await searchSurugaya(q);
     else {
       const [catalogue,auctions]=await Promise.allSettled([mandarake(q,req.url,ctx),auctionSearch(q)]);
       if(catalogue.status==='rejected'&&auctions.status==='rejected') throw Error();
