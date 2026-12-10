@@ -384,12 +384,15 @@ export default {async fetch(req, env, ctx) {
       return reply(results.flatMap(({results})=>results).sort((a,b)=>a.requested-b.requested));
     }
     if(path==='/collector/product-search' && req.method==='POST') {
-      const {q,requested,items,shop='mercari',sourceStatus}=await req.json();
+      const {q,requested,items,shop='mercari',sourceStatus,storeChannel}=await req.json();
       if(!['mercari','surugaya'].includes(shop)||typeof q!=='string'||!q.trim()||q.length>80||!Number.isInteger(requested)||!Array.isArray(items)||items.length>30) return reply({},400);
-      if(shop==='surugaya' && items.some(item=>typeof item?.url!=='string' || !/^https:\/\/www\.suruga-ya\.jp\/product\/detail\/[a-z0-9]{6,20}$/i.test(item.url))) return reply({},400);
+      const yahoo=shop==='surugaya' && storeChannel==='yahoo';
+      if(shop==='surugaya' && items.some(item=>typeof item?.url!=='string' || !(yahoo
+        ? /^https:\/\/store\.shopping\.yahoo\.co\.jp\/suruga-ya\/[a-z0-9_-]{6,40}\.html$/i.test(item.url)
+        : /^https:\/\/www\.suruga-ya\.jp\/product\/detail\/[a-z0-9]{6,20}$/i.test(item.url)))) return reply({},400);
       const table=shop==='surugaya'?'surugaya_search_queue':'product_search_queue';
       const unavailable=shop==='surugaya' && [403,429].includes(sourceStatus) && items.length===0;
-      const result=unavailable?{unavailable:true,until:Math.floor(Date.now()/1000)+(sourceStatus===429?300:120)}:items;
+      const result=unavailable?{unavailable:true,until:Math.floor(Date.now()/1000)+(sourceStatus===429?300:120)}:yahoo?{items,storeChannel:'yahoo'}:items;
       await sql(`UPDATE ${table} SET result=? WHERE q=? AND requested=? AND result IS NULL`,JSON.stringify(result),q,requested).run();
       return reply({ok:true});
     }
