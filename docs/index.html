@@ -23,7 +23,7 @@
   darkAppearance.addEventListener('change', updateStatusBar);
 </script>
 <link rel="manifest" href="./manifest.json">
-<link rel="stylesheet" href="./market.css?v=glass-surfaces">
+<link rel="stylesheet" href="./market.css?v=scrolling-header">
 <style>
   .feed-tools,.filter-range,.filter-choices {display:flex;align-items:center;gap:8px}
   .feed-tools {margin-left:auto}
@@ -410,6 +410,7 @@
     const blur=Math.round(Math.max(0,Math.min(1,window.scrollY/72))*18)/10;
     if(blur===headerBlur) return;
     headerBlur=blur;
+    appHeader.style.setProperty('--header-frost-opacity',blur/1.8);
     if(blur) appHeader.style.setProperty('--header-item-filter','blur('+blur+'px)');
     else appHeader.style.removeProperty('--header-item-filter');
   }
