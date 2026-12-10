@@ -68,25 +68,11 @@ body > main {flex:1;display:flex;flex-direction:column;min-width:0}
   display:block;
   padding-inline:4px;
 }
-.market-peek::before {
-  content:"";
-  position:absolute;
-  inset-inline:0;
-  bottom:-1px;
-  height:4px;
-  background:radial-gradient(ellipse at 50% 40%, rgb(40 37 53 / 32%), transparent 73%);
-}
-@media (prefers-color-scheme: dark) {
-  .market-peek::before {
-    background:radial-gradient(ellipse at 50% 60%, rgb(182 184 193 / 25%), transparent 73%);
-  }
-}
-.market-peek img {
-  position:relative;
+.market-peek svg {
   display:block;
   height:42px;
   width:auto;
-  aspect-ratio:1022 / 451;
+  aspect-ratio:1022 / 296;
   transform:scaleX(-1);
 }
 .glass-control {

@@ -23,7 +23,7 @@
   darkAppearance.addEventListener('change', updateStatusBar);
 </script>
 <link rel="manifest" href="./manifest.json">
-<link rel="stylesheet" href="./market.css?v=joined-peek">
+<link rel="stylesheet" href="./market.css?v=original-peek">
 <style>
   .feed-tools,.filter-range,.filter-choices {display:flex;align-items:center;gap:8px}
   .feed-tools {margin-left:auto}
@@ -166,7 +166,38 @@
   </div>
   <h1 class="market-banner">
     <span class="market-peek">
-      <img src="./miku-joined.webp" width="1022" height="451" alt="매물 알림">
+      <svg viewBox="133 272 1022 296" width="145" height="42" role="img" aria-label="매물 알림">
+        <defs>
+          <clipPath id="peek-silhouette">
+            <path d="M264 273H1104C1155 298 1154 369 1144 444C1138 486 1134 522 1138 552L924 551Q921 566 905 562Q899 565 894 561Q884 567 878 561Q867 565 861 561Q849 566 844 551L311 549Q308 568 295 562Q287 566 280 561Q270 565 264 561Q256 565 250 561Q233 567 227 549H185C205 482 209 423 217 372Q226 307 264 273Z"/>
+            <path d="M148 367Q150 365 154 367L186 379Q190 380 187 385L150 373Q146 372 148 367ZM141 417Q143 415 149 416L181 418Q185 419 182 424L145 424Q139 424 141 417ZM146 471L181 458Q186 456 187 461L151 477Q145 478 146 471Z"/>
+          </clipPath>
+          <image id="peek-photo" href="./miku-header.jpg" width="1199" height="837" clip-path="url(#peek-silhouette)"/>
+          <linearGradient id="peek-fade" x2="0" y2="1">
+            <stop stop-color="white" stop-opacity="0"/>
+            <stop offset=".035" stop-color="white" stop-opacity=".08"/>
+            <stop offset=".12" stop-color="white" stop-opacity=".7"/>
+            <stop offset=".22" stop-color="white"/>
+          </linearGradient>
+          <mask id="peek-edge" maskUnits="userSpaceOnUse" x="133" y="272" width="1022" height="296">
+            <rect x="133" y="272" width="1022" height="296" fill="url(#peek-fade)"/>
+          </mask>
+          <filter id="peek-soften" filterUnits="userSpaceOnUse" x="133" y="270" width="1022" height="56">
+            <feGaussianBlur stdDeviation="3"/>
+          </filter>
+          <linearGradient id="peek-clear" x2="0" y2="1">
+            <stop offset=".08" stop-color="white" stop-opacity="0"/>
+            <stop offset=".17" stop-color="white"/>
+          </linearGradient>
+          <mask id="peek-detail" maskUnits="userSpaceOnUse" x="133" y="272" width="1022" height="296">
+            <rect x="133" y="272" width="1022" height="296" fill="url(#peek-clear)"/>
+          </mask>
+        </defs>
+        <g mask="url(#peek-edge)">
+          <use href="#peek-photo" filter="url(#peek-soften)"/>
+          <use href="#peek-photo" mask="url(#peek-detail)"/>
+        </g>
+      </svg>
     </span>
   </h1>
   <form id="product-search" class="glass-control" role="search" aria-label="매물 통합 검색">
