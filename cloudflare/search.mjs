@@ -1,9 +1,24 @@
-const deadline = () => AbortSignal.timeout(8500);
+const deadline = (ms=6000) => AbortSignal.timeout(ms);
+function registeredAt(value) {
+  const seconds=Number(value);
+  return Number.isSafeInteger(seconds) && seconds>=946684800 && seconds<=Date.now()/1000+3600 ? seconds : undefined;
+}
 async function mercari(keyword) {
   const query=new URLSearchParams({keyword,status:'on_sale'});
   const r=await fetch('https://jp.mercari.com/search?'+query,{signal:deadline()});
   if(!r.ok) throw Error('Mercari unavailable');
   const html=await r.text(),items=[];
+  // The public search tiles omit timestamps, but the server-rendered payload includes creation time.
+  const posted=new Map();
+  for(const script of html.matchAll(/self\.__next_f\.push\((\[[^\r\n]*?\])\)<\/script>/g)) {
+    let payload;
+    try {payload=JSON.parse(script[1])[1];} catch {continue;}
+    if(typeof payload!=='string' || !payload.includes('"created"')) continue;
+    for(const [,id,seconds] of payload.matchAll(/"id":"(m\d+)"[^{}]{0,1400}?"created":\s*"?(\d{10})(?!\d)/g)) {
+      const timestamp=registeredAt(seconds);
+      if(timestamp) posted.set(id,timestamp);
+    }
+  }
   const cells=html.split(/<li\b[^>]*\bdata-testid="item-cell"[^>]*>/i).slice(1);
   for(const part of cells) {
     const cell=part.split('</li>',1)[0];
@@ -12,12 +27,56 @@ async function mercari(keyword) {
     if(!id||!raw) continue;
     const price=cell.match(/(?:¥|￥)(?:\s|<[^>]+>)*([\d,]+)/)?.[1]?.replaceAll(',','');
     const title=raw.replaceAll('&quot;','"').replaceAll('&#x27;',"'").replaceAll('&amp;','&');
-    items.push({title,price,image:'https://static.mercdn.net/item/detail/orig/photos/'+id+'_1.jpg',url:'https://jp.mercari.com/item/'+id});
+    items.push({title,price,posted_at:posted.get(id),image:'https://static.mercdn.net/thumb/item/webp/'+id+'_1.jpg',url:'https://jp.mercari.com/item/'+id});
     if(items.length===30) break;
   }
   if(!items.length&&!/該当する商品がありません|検索結果はありません|検索条件に一致する商品が見つかりません|検索条件に一致する商品はありません/.test(html.replace(/<script\b[^>]*>[\s\S]*?<\/script>/gi,''))) throw Error('Unrecognized search results');
   return {items};
 
+}
+
+const surugayaOrigin='https://www.suruga-ya.jp';
+function surugayaId(href) {
+  try {
+    const url=new URL(href,surugayaOrigin);
+    if(url.origin!==surugayaOrigin) return '';
+    return url.pathname.match(/^\/product\/detail\/([\da-z]{6,20})$/i)?.[1] || '';
+  } catch {return '';}
+}
+async function surugaya(keyword) {
+  const query=new URLSearchParams({category:'',search_word:keyword,adult_s:'2'});
+  const response=await fetch(surugayaOrigin+'/search?'+query,{signal:deadline(8000),headers:{'Accept-Language':'ja'}});
+  if(!response.ok) throw Error('Surugaya unavailable');
+  const items=[], seen=new Set();
+  let row=null, hit='';
+  const parser=new HTMLRewriter()
+    .on('#search_header .hit',{text(chunk){hit+=chunk.text;}})
+    .on('.item',{element(element){
+      const item={id:'',title:'',prices:[]};
+      row=item;
+      element.onEndTag(()=>{
+        if(row===item) row=null;
+        const title=item.title.replace(/\s+/g,' ').trim();
+        if(!item.id || !title || !item.prices.length || seen.has(item.id) || items.length>=30) return;
+        seen.add(item.id);
+        items.push({title,price:Math.min(...item.prices),url:surugayaOrigin+'/product/detail/'+item.id,
+          image:surugayaOrigin+'/database/photo.php?size=m&shinaban='+item.id});
+      });
+    }})
+    .on('.item .title a',{element(element){if(row) row.id=surugayaId(element.getAttribute('href')||'');}})
+    .on('.item .product-name',{text(chunk){if(row) row.title+=chunk.text;}})
+    .on('.item .item_price .price_teika strong',{element(element){
+      const item=row;
+      if(!item) return;
+      element.onEndTag(()=>{
+        const match=item.amount?.match(/[￥¥]\s*([\d,]+)/);
+        if(match) item.prices.push(Number(match[1].replaceAll(',','')));
+        item.amount='';
+      });
+    },text(chunk){if(row) row.amount=(row.amount||'')+chunk.text;}});
+  await parser.transform(response).arrayBuffer();
+  if(!items.length && !/該当件数\s*[:：]\s*0件/.test(hit)) throw Error('Unrecognized Surugaya results');
+  return {items};
 }
 function mandarakeItems(rows) {
   return rows.filter(i=>/^\d+$/.test(i.idx??i.item_code)&&i.title&&Number(i.adult||0)===0).slice(0,30).map(i=>({
@@ -45,18 +104,25 @@ async function auctionSearch(keyword) {
   return items;
 }
 
-async function mandarake(keyword) {
+async function mandarake(keyword,requestUrl,ctx) {
   const params=new URLSearchParams({callback:'json_callback',limit:30,offset:0,keyword,lang:'ja',category:'00',urikire_ari:0,adult_condition:0});
   try {
-    const r=await fetch('https://order.mandarake.co.jp/order/json/itemlist?'+params,{signal:deadline(),headers:{Referer:'https://www.mandarake.co.jp/'}});
+    const r=await fetch('https://order.mandarake.co.jp/order/json/itemlist?'+params,{signal:deadline(4200),headers:{Referer:'https://www.mandarake.co.jp/'}});
     if(!r.ok) throw Error();
     const json=(await r.text()).trim().replace(/^json_callback\s*\(/,'').replace(/\)\s*;?\s*$/,'');
     const data=JSON.parse(json);
     if(Array.isArray(data.items)) return {items:mandarakeItems(data.items)};
   } catch {}
-  const r=await fetch('https://tools.mandarake.co.jp/tools/newArrivalItems/',{method:'POST',signal:deadline(),headers:{'Content-Type':'application/json',Origin:'https://www.mandarake.co.jp',Referer:'https://www.mandarake.co.jp/'},body:JSON.stringify({count:100,adult:false,stock_only:true})});
-  if(!r.ok) throw Error();
-  const data=await r.json();
+  const key=new URL('/recent-mandarake-cache-v1',requestUrl).href;
+  const cached=await caches.default.match(key);
+  let data;
+  if(cached) data=await cached.json();
+  else {
+    const r=await fetch('https://tools.mandarake.co.jp/tools/newArrivalItems/',{method:'POST',signal:deadline(),headers:{'Content-Type':'application/json',Origin:'https://www.mandarake.co.jp',Referer:'https://www.mandarake.co.jp/'},body:JSON.stringify({count:100,adult:false,stock_only:true})});
+    if(!r.ok) throw Error();
+    data=await r.json();
+    if(Array.isArray(data.data)) ctx.waitUntil(caches.default.put(key,Response.json(data,{headers:{'Cache-Control':'public, max-age=45'}})));
+  }
   if(!Array.isArray(data.data)) throw Error();
   const normalize=s=>s.normalize('NFKC').toLowerCase();
   const words=normalize(keyword).split(/\s+/);
@@ -76,23 +142,32 @@ async function queuedSearch(db,q,headers) {
 export async function productSearch(req,ctx,headers,db) {
   const params=new URL(req.url).searchParams;
   const q=(params.get('q')||'').trim(),shop=params.get('shop');
-  if(req.method!=='GET'||!q||q.length>80||!['mercari','mandarake'].includes(shop)) return Response.json({},{status:400,headers});
-  if(shop==='mercari'&&params.get('pending')==='1') return queuedSearch(db,q,headers);
-  const cacheKey=new URL('/product-search',req.url);
+  if(req.method!=='GET'||!q||q.length>80||!['mercari','mandarake','surugaya'].includes(shop)) return Response.json({},{status:400,headers});
+  const cacheKey=new URL('/product-search-cache-v2',req.url);
   cacheKey.search=new URLSearchParams({shop,q});
   const cached=await caches.default.match(cacheKey.href);
   if(cached) return cached;
+  function cache(data) {
+    const seconds=data.recentOnly || data.catalogueUnavailable ? 30 : 90;
+    const result=Response.json(data,{headers:{...headers,'Cache-Control':'public, max-age='+seconds}});
+    ctx.waitUntil(caches.default.put(cacheKey.href,result.clone()));
+    return result;
+  }
+  async function fallback() {
+    const result=await queuedSearch(db,q,headers);
+    return result.status===200 ? cache(await result.json()) : result;
+  }
+  if(shop==='mercari'&&params.get('pending')==='1') return fallback();
   try {
     let data;
     if(shop==='mercari') data=await mercari(q);
+    else if(shop==='surugaya') data=await surugaya(q);
     else {
-      const [catalogue,auctions]=await Promise.allSettled([mandarake(q),auctionSearch(q)]);
+      const [catalogue,auctions]=await Promise.allSettled([mandarake(q,req.url,ctx),auctionSearch(q)]);
       if(catalogue.status==='rejected'&&auctions.status==='rejected') throw Error();
       data=catalogue.status==='fulfilled'?catalogue.value:{items:[],catalogueUnavailable:true};
       if(auctions.status==='fulfilled') data.items.push(...auctions.value);
     }
-    const result=Response.json(data,{headers:{...headers,'Cache-Control':'public, max-age=60'}});
-    ctx.waitUntil(caches.default.put(cacheKey.href,result.clone()));
-    return result;
-  } catch {if(shop==='mercari') return queuedSearch(db,q,headers); return Response.json({},{status:503,headers});}
+    return cache(data);
+  } catch {if(shop==='mercari') return fallback(); return Response.json({},{status:503,headers});}
 }

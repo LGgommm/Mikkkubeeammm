@@ -54,6 +54,10 @@ function favoriteProduct(value) {
     const item=url.pathname.match(/^\/item\/(m\d+)\/?$/);
     return item ? {url:url.origin+'/item/'+item[1],label:'메루카리 상품 '+item[1]} : null;
   }
+  if(url.hostname==='www.suruga-ya.jp') {
+    const item=url.pathname.match(/^\/product\/detail\/([\da-z]{6,20})$/i);
+    return item ? {url:url.origin+'/product/detail/'+item[1],label:'스루가야 상품 '+item[1]} : null;
+  }
   const catalogue=url.hostname==='order.mandarake.co.jp' && url.pathname==='/order/detailPage/item';
   const auction=url.hostname==='ekizo.mandarake.co.jp' && url.pathname==='/auction/item/itemInfoJa.html';
   if(!catalogue && !auction) return null;
