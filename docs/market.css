@@ -15,8 +15,7 @@
   --glass: rgb(255 255 255 / 82%);
   --glass-edge: rgb(255 255 255 / 88%);
   --glass-shadow: rgb(28 39 63 / 15%);
-  --peek-upper-shadow: rgb(31 57 64 / 19%);
-  --peek-lower-shadow: rgb(28 39 63 / 30%);
+  --peek-hand-shadow: rgb(28 39 63 / 42%);
   --selection: rgb(118 118 128 / 12%);
   --gutter: 16px;
   --motion-ease: cubic-bezier(.22,.75,.25,1);
@@ -38,8 +37,7 @@
     --glass: rgb(43 43 46 / 84%);
     --glass-edge: rgb(255 255 255 / 16%);
     --glass-shadow: rgb(0 0 0 / 36%);
-    --peek-upper-shadow: rgb(99 179 169 / 19%);
-    --peek-lower-shadow: rgb(111 157 167 / 23%);
+    --peek-hand-shadow: rgb(111 157 167 / 38%);
     --selection: rgb(255 255 255 / 12%);
   }
 }
@@ -71,10 +69,19 @@ body > main {flex:1;display:flex;flex-direction:column;min-width:0}
   position:relative;
   display:block;
   padding-inline:4px;
-  filter:drop-shadow(0 -2px 4px var(--peek-upper-shadow))
-         drop-shadow(0 3px 3px var(--peek-lower-shadow));
+}
+.market-peek::before {
+  content:"";
+  position:absolute;
+  inset-inline:4px;
+  bottom:-3px;
+  height:7px;
+  background:
+    radial-gradient(ellipse 9px 2.5px at 26.5% 60%, var(--peek-hand-shadow), transparent),
+    radial-gradient(ellipse 9px 2.5px at 86.6% 60%, var(--peek-hand-shadow), transparent);
 }
 .market-peek svg {
+  position:relative;
   display:block;
   height:42px;
   width:auto;
