@@ -327,8 +327,10 @@ async def service_product_search(session,base,client):
     jobs=session.get(route,params={'surugaya':1},timeout=12)
     jobs.raise_for_status()
     async def search(job):
+        shop=job.get('shop','mercari')
+        stage='storefront'
         try:
-            if job.get('shop')=='surugaya':
+            if shop=='surugaya':
                 items=await asyncio.to_thread(surugaya_search_page,job['q'])
             else:
                 try:
@@ -339,9 +341,18 @@ async def service_product_search(session,base,client):
                            for i in result.items if re.fullmatch(r'm\d+',i.id_)][:30]
                 except Exception:
                     items=await asyncio.to_thread(mercari_search_page,job['q'])
+            stage='save'
             await asyncio.to_thread(lambda: session.post(route,json={**job,'items':items},timeout=12).raise_for_status())
+        except requests.HTTPError as error:
+            status=error.response.status_code if error.response is not None else None
+            print('Product search:',shop,stage,'HTTP',status,flush=True)
+            if shop=='surugaya' and stage=='storefront' and status in (403,429):
+                try:
+                    await asyncio.to_thread(lambda: session.post(route,json={**job,'items':[],'sourceStatus':status},timeout=12).raise_for_status())
+                except requests.RequestException as saving:
+                    print('Product search:',shop,'save',type(saving).__name__,flush=True)
         except Exception as error:
-            print('Product search:',type(error).__name__,flush=True)
+            print('Product search:',shop,stage,type(error).__name__,flush=True)
     jobs=jobs.json()
     for offset in range(0,len(jobs),4):
         await asyncio.gather(*(search(job) for job in jobs[offset:offset+4]))

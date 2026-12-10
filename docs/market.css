@@ -321,7 +321,7 @@ body::after {
 #search-filters .filter-choices {gap:5px}
 #market-search-status {margin:0 4px 10px;color:var(--sub);font-size:13px}
 #market-search-status:empty {display:none}
-#surugaya-search-link {margin:0 4px 10px;text-decoration:none}
+.store-search-link {margin:0 4px 10px;text-decoration:none}
 #market-results .source {display:flex;align-items:baseline;flex-wrap:wrap;gap:1px 8px}
 .search-source-name {font-weight:650;color:var(--ink)}
 .search-source-time {font-size:11px}

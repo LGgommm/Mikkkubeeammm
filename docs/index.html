@@ -23,7 +23,7 @@
   darkAppearance.addEventListener('change', updateStatusBar);
 </script>
 <link rel="manifest" href="./manifest.json">
-<link rel="stylesheet" href="./market.css?v=recent-search-popover">
+<link rel="stylesheet" href="./market.css?v=store-search-status">
 <style>
   .feed-tools,.filter-range,.filter-choices {display:flex;align-items:center;gap:8px}
   .feed-tools {margin-left:auto}
@@ -147,7 +147,7 @@
   @media(prefers-reduced-motion:reduce){ .watch-panel { transition:none; } }
 </style>
 <title>매물 알림</title>
-<script defer src="./search.js?v=9"></script>
+<script defer src="./search.js?v=10"></script>
 </head>
 <body>
 <header class="app-header">
@@ -261,7 +261,8 @@
     </div>
     <small id="search-card-status" role="status" hidden></small>
     <p id="market-search-status" role="status"></p>
-    <a id="surugaya-search-link" class="ios-button ios-button--compact glass-control" target="_blank" rel="noopener" hidden>스루가야에서 직접 검색</a>
+    <a id="mandarake-search-link" class="ios-button ios-button--compact glass-control store-search-link" target="_blank" rel="noopener" hidden>만다라케 전체 검색</a>
+    <a id="surugaya-search-link" class="ios-button ios-button--compact glass-control store-search-link" target="_blank" rel="noopener" hidden>스루가야에서 직접 검색</a>
     <div id="market-results"><ul class="products" id="market-search-list" hidden></ul></div>
   </section>
 </section>
