@@ -13,9 +13,19 @@
   --fill: #eeeef3;
   --separator: rgb(60 60 67 / 16%);
   --glass: rgb(255 255 255 / 82%);
+  --glass-panel: rgb(255 255 255 / 68%);
+  --glass-sheet: rgb(248 248 252 / 88%);
+  --glass-recess: rgb(114 121 147 / 10%);
+  --wash-cool: rgb(190 211 252 / 26%);
+  --wash-warm: rgb(223 208 244 / 23%);
   --header-frost: rgb(242 242 247 / 70%);
   --glass-edge: rgb(255 255 255 / 88%);
   --glass-shadow: rgb(28 39 63 / 15%);
+  --glass-control-shadow: inset 0 1px 0 var(--glass-edge), 0 2px 6px -2px var(--glass-shadow);
+  --glass-panel-shadow: inset 0 0 0 1px var(--glass-edge), 0 6px 18px -8px var(--glass-shadow);
+  --glass-recess-shadow: inset 0 1px 3px var(--glass-shadow);
+  --glass-focus-shadow: inset 0 0 0 1px var(--separator), 0 4px 12px var(--glass-shadow);
+  --panel-radius: 24px;
   --peek-groove-shadow: rgb(41 50 67 / 47%);
   --peek-groove-lip: rgb(255 255 255 / 86%);
   --selection: rgb(118 118 128 / 12%);
@@ -37,6 +47,11 @@
     --fill: #2c2c2e;
     --separator: rgb(255 255 255 / 14%);
     --glass: rgb(43 43 46 / 84%);
+    --glass-panel: rgb(42 44 52 / 62%);
+    --glass-sheet: rgb(26 27 34 / 90%);
+    --glass-recess: rgb(255 255 255 / 8%);
+    --wash-cool: rgb(60 88 145 / 17%);
+    --wash-warm: rgb(98 61 129 / 15%);
     --header-frost: rgb(0 0 0 / 66%);
     --glass-edge: rgb(255 255 255 / 16%);
     --glass-shadow: rgb(0 0 0 / 36%);
@@ -59,7 +74,10 @@ body {
   flex-direction:column;
   margin: 0 auto;
   padding: 0 max(var(--gutter), env(safe-area-inset-right)) calc(96px + env(safe-area-inset-bottom)) max(var(--gutter), env(safe-area-inset-left));
-  background: var(--bg);
+  background:
+    radial-gradient(ellipse 390px 355px at 0 80px, var(--wash-cool), transparent),
+    radial-gradient(ellipse 300px 295px at 100% 125px, var(--wash-warm), transparent),
+    var(--bg);
   color: var(--ink);
   font: 17px / 1.35 var(--system-font);
 }
@@ -140,6 +158,25 @@ body > main {flex:1;display:flex;flex-direction:column;min-width:0}
   -webkit-backdrop-filter:blur(18px) saturate(170%);
   backdrop-filter:blur(18px) saturate(170%);
 }
+/* Lists and nested groups use the same finish without a separate blur on every row. */
+.glass-surface,
+.products:has(>li),
+#market-results[data-columns="2"] .search-card-surface,
+#watches > li,
+#settings-dialog details {
+  background:var(--glass-panel);
+  border-radius:var(--panel-radius);
+  box-shadow:var(--glass-panel-shadow);
+}
+.glass-recess,
+:where(input[type="text"], input[type="number"], input[type="url"], input[type="password"], select) {
+  background:var(--glass-recess);
+  box-shadow:var(--glass-recess-shadow);
+}
+:is(#favorite-link-url,#restore-code):focus {
+  outline:none;
+  box-shadow:var(--glass-focus-shadow);
+}
 .app-toolbar button {
   display:grid;
   place-items:center;
@@ -150,7 +187,7 @@ body > main {flex:1;display:flex;flex-direction:column;min-width:0}
   color:var(--ink);
 }
 .app-toolbar button svg {width:22px;height:22px;stroke-width:1.9}
-.app-toolbar button:active {background:var(--fill)}
+.app-toolbar button:active {background:var(--selection)}
 .app-toolbar #reload {color:var(--tint)}
 #search-panel {padding-top:8px}
 #product-search {
@@ -160,7 +197,6 @@ body > main {flex:1;display:flex;flex-direction:column;min-width:0}
   margin:0 0 16px;
   padding:2px 4px;
   border-radius:999px;
-  box-shadow:inset 0 1px 0 var(--glass-edge),0 3px 9px var(--glass-shadow);
 }
 #product-search button {
   display:grid;
@@ -190,27 +226,26 @@ body > main {flex:1;display:flex;flex-direction:column;min-width:0}
 #product-query::-webkit-search-cancel-button {-webkit-appearance:none}
 #product-query:focus {outline:none;box-shadow:none}
 #product-search:focus-within {
-  box-shadow:inset 0 0 0 1px var(--separator),0 4px 12px var(--glass-shadow);
+  box-shadow:var(--glass-focus-shadow);
 }
 #recent-search-list {
   display:grid;
-  gap:1px;
   list-style:none;
   margin:0;
-  padding:0;
+  padding:4px;
   overflow:hidden;
-  border-radius:16px;
 }
 #recent-search-list button {
   display:block;
   width:100%;
   padding:10px 14px;
-  border-radius:0;
-  background:var(--card);
+  border-radius:16px;
+  background:transparent;
   color:var(--ink);
   text-align:start;
   overflow-wrap:anywhere;
 }
+#recent-search-list li + li {border-top:1px solid var(--separator)}
 #recent-search-list button:active {background:var(--selection)}
 #recent-search-list button:focus-visible {outline-offset:-3px}
 .search-empty {color:var(--sub);font-size:14px}
@@ -219,7 +254,7 @@ body > main {flex:1;display:flex;flex-direction:column;min-width:0}
   display:flex;
   padding:3px;
   border-radius:999px;
-  background:var(--fill);
+  margin-inline-end:-4px;
 }
 .search-layout-options button {
   display:grid;
@@ -228,8 +263,15 @@ body > main {flex:1;display:flex;flex-direction:column;min-width:0}
   min-height:38px;
   padding:0;
   color:var(--sub);
+  background:transparent;
+  box-shadow:none;
 }
-.search-layout-options button[aria-pressed=true] {background:var(--card);color:var(--blue)}
+.search-layout-options button[aria-pressed=true],
+.page-tabs button[aria-selected=true] {
+  background:var(--glass-recess);
+  box-shadow:var(--glass-control-shadow);
+  color:var(--blue);
+}
 #market-results .heading {margin-top:12px}
 #market-results .heading h3 {flex:none;margin:0;color:var(--sub);font-size:15px}
 #search-card-status {display:block;margin:0 4px 8px;color:var(--destructive)}
@@ -240,6 +282,7 @@ body > main {flex:1;display:flex;flex-direction:column;min-width:0}
   align-items:start;
   background:transparent;
   border-radius:0;
+  box-shadow:none;
   overflow:visible;
 }
 #market-results .products > li {
@@ -257,8 +300,6 @@ body > main {flex:1;display:flex;flex-direction:column;min-width:0}
   display:block;
   position:absolute;
   inset:0;
-  border-radius:20px;
-  background:var(--card);
   pointer-events:none;
 }
 #market-results[data-columns="2"] .products li + li::before {content:none}
@@ -321,14 +362,10 @@ body > main {flex:1;display:flex;flex-direction:column;min-width:0}
   font-size:11px;
   font-weight:600;
 }
-.page-tabs button[aria-selected=true] {background:var(--selection);color:var(--blue)}
 .page-tabs button svg {fill:currentColor}
 #search-tab svg {fill:none}
 .page-tabs button[aria-selected=true] svg {color:var(--tint)}
-@media (prefers-reduced-transparency: reduce) {
-  .glass-control {background:var(--card);backdrop-filter:none;-webkit-backdrop-filter:none}
-}
-button,select,input{font:inherit;color:var(--ink);background:var(--fill);border:0;border-radius:10px;padding:8px 12px;min-height:44px}
+button,select,input{font:inherit;color:var(--ink);border:0;border-radius:999px;padding:8px 12px;min-height:44px}
 button,summary{cursor:pointer}button{color:var(--blue)}[hidden]{display:none!important}
 /* Bordered, tinted, and prominent variants use the same capsule and symbol scale. */
 .ios-button {
@@ -340,7 +377,8 @@ button,summary{cursor:pointer}button{color:var(--blue)}[hidden]{display:none!imp
   padding:0 14px;
   border:0;
   border-radius:999px;
-  background:var(--fill);
+  background:var(--glass);
+  box-shadow:var(--glass-control-shadow);
   color:var(--blue);
   font-size:15px;
   font-weight:600;
@@ -354,10 +392,13 @@ button,summary{cursor:pointer}button{color:var(--blue)}[hidden]{display:none!imp
 .ios-button--icon {width:44px;height:44px;padding:0}
 .ios-button--neutral {color:var(--ink)}
 .ios-button--destructive {color:var(--destructive)}
-.ios-button--option {background:var(--card)}
 .ios-button[aria-pressed=true] {background:var(--control-tint);color:var(--blue)}
 .ios-button[aria-expanded=true]:not(.shop-picker) {background:var(--control-tint)}
-.ios-button--prominent {background:var(--solid-blue);color:#fff}
+.ios-button--prominent {
+  background:linear-gradient(rgb(255 255 255 / 12%), transparent),var(--solid-blue);
+  color:#fff;
+  box-shadow:inset 0 1px 0 rgb(255 255 255 / 28%),0 3px 9px -3px var(--solid-blue);
+}
 .ios-button:active:not(:disabled) {filter:brightness(.9)}
 .ios-button:disabled,.app-toolbar button:disabled {opacity:.48;cursor:default}
 @media(prefers-reduced-motion:no-preference){#reload:disabled svg{animation:spin .9s linear infinite}@keyframes spin{to{transform:rotate(360deg)}}}
@@ -366,7 +407,7 @@ h2{font-size:17px;margin:0;color:var(--sub)}
 small,.source{color:var(--sub);font-size:12px}
 section:focus-visible {outline-offset:-2px}
 .products {list-style:none;margin:0 0 20px;padding:0;color:var(--sub)}
-.products:has(>li) {background:var(--card);border-radius:26px;overflow:clip}
+.products:has(>li) {overflow:clip}
 .products > li {position:relative;contain:layout}
 @supports (content-visibility:auto) {
   .products > li {content-visibility:auto;contain-intrinsic-block-size:auto 140px}
@@ -381,7 +422,7 @@ section:focus-visible {outline-offset:-2px}
 .listing-card.animating .listing-layout > .listing-toggle{position:absolute;inset:0;display:flex;align-items:flex-start;justify-content:flex-end;padding:16px 20px;z-index:1}
 .listing-card.animating .listing-original{position:relative;z-index:2}
 .listing-layout{display:grid;grid-template-columns:clamp(85px,27vw,100px) minmax(0,1fr);grid-template-rows:1fr auto auto;gap:3px 14px;align-items:center;padding:12px 16px;border-radius:20px;color:var(--ink);min-height:140px}
-.thumb{position:relative;grid-area:1/1/4/2;display:grid;place-items:center;width:100%;height:116px;border-radius:14px;overflow:hidden;color:var(--sub);font-size:12px}
+.thumb{position:relative;grid-area:1/1/4/2;display:grid;place-items:center;width:100%;height:116px;border-radius:16px;overflow:hidden;color:var(--sub);font-size:12px}
 .thumb-media{position:absolute;top:0;left:0;width:100%;height:100%;border-radius:inherit;display:grid;place-items:center;overflow:hidden}
 .listing-card.toggling .thumb{z-index:1;pointer-events:none}
 .listing-card.animating .thumb,.listing-card.animating .thumb-media{overflow:visible}
@@ -391,7 +432,7 @@ section:focus-visible {outline-offset:-2px}
 .products .favorite-button {position:absolute;right:10px;bottom:8px;z-index:2}
 .favorite-button[aria-pressed=true] svg {fill:currentColor}
 .source{padding-right:50px}
-.auction-label{display:inline-block;padding:1px 6px;margin-inline-end:3px;border-radius:999px;background:var(--fill);color:var(--blue);font-weight:650;white-space:nowrap}
+.auction-label{display:inline-block;padding:1px 6px;margin-inline-end:3px;border-radius:999px;background:var(--control-tint);color:var(--blue);font-weight:650;white-space:nowrap}
 .listing-toggle{z-index:1;grid-area:1/1/4/3;align-self:stretch;width:100%;padding:0;border-radius:12px;background:transparent;appearance:none;-webkit-appearance:none;-webkit-tap-highlight-color:transparent;touch-action:manipulation}
 .listing-original{grid-area:3/2;align-self:center;justify-self:end;white-space:nowrap}
 .listing-card.expanded .listing-layout{grid-template-columns:minmax(0,1fr) auto;grid-template-rows:auto auto auto auto auto;row-gap:8px}
@@ -402,10 +443,10 @@ section:focus-visible {outline-offset:-2px}
 .listing-card.expanded strong{grid-area:3/1;align-self:center;min-width:0;overflow-wrap:anywhere}
 .listing-card.expanded .source{grid-area:4/1/5/3;padding:0}
 .listing-card.expanded .listing-toggle{grid-area:1/1/2/3;z-index:1;display:flex;justify-content:flex-end;align-items:flex-start;padding:4px}
-.listing-description{grid-area:5/1/6/3;min-width:0;margin:4px 0 42px;padding-top:10px;border-top:1px solid var(--fill)}
+.listing-description{grid-area:5/1/6/3;min-width:0;margin:4px 0 42px;padding-top:10px;border-top:1px solid var(--separator)}
 .listing-description h3{margin:0 0 5px;font-size:13px;color:var(--sub)}
 .listing-description p{margin:0;font-size:15px;white-space:pre-wrap;overflow-wrap:anywhere}
-details{margin-top:10px;background:var(--card);border-radius:16px;padding:12px 16px}
+details{margin-top:10px;padding:12px 16px}
 summary{font-weight:600;line-height:32px}details[open]>summary{margin-bottom:10px}
 form{display:flex;flex-wrap:wrap;gap:6px}input{min-width:100px;max-width:100%;flex:1}
 form+small,#push-status,#backup-status{display:block;margin:8px 0}#watches{padding-left:16px}
@@ -423,10 +464,12 @@ form+small,#push-status,#backup-status{display:block;margin:8px 0}#watches{paddi
   overflow:auto;
   overscroll-behavior:contain;
   color:var(--ink);
-  background:var(--card);
-  border:1px solid var(--separator);
+  background:var(--glass-sheet);
+  border:1px solid var(--glass-edge);
   border-radius:32px;
-  box-shadow:0 12px 36px var(--glass-shadow);
+  box-shadow:inset 0 1px 0 var(--glass-edge),0 12px 40px rgb(0 0 0 / 24%);
+  -webkit-backdrop-filter:blur(22px) saturate(150%);
+  backdrop-filter:blur(22px) saturate(150%);
 }
 .app-sheet.sheet-expanded {
   height:min(88dvh,calc(100dvh - var(--keyboard-inset, 0px) - 16px));
@@ -454,15 +497,20 @@ form+small,#push-status,#backup-status{display:block;margin:8px 0}#watches{paddi
   border-radius:999px;
   background:var(--separator);
 }
-.app-sheet::backdrop {background:rgb(0 0 0 / 42%)}
+.app-sheet::backdrop {background:rgb(0 0 0 / 32%)}
 .app-sheet > header {display:grid;grid-template-columns:minmax(44px,1fr) auto minmax(44px,1fr);align-items:center;gap:4px;margin-bottom:12px}
 .app-sheet > header h2 {grid-column:2;font-size:22px;line-height:1.2;color:var(--ink);font-weight:700;text-align:center}
   .app-sheet > header h2:focus {outline:none}
 .app-sheet .sheet-close {flex:none}
 #filter-done {justify-self:end;padding-inline:10px;font-size:13px;white-space:nowrap}
-#settings-dialog details {padding:10px 12px;background:var(--fill);border-radius:18px}
-#settings-dialog details details {background:var(--card)}
-#settings-dialog button:not(.sheet-close) {margin:3px 0}
+#settings-dialog details {padding:10px 12px;border-radius:20px}
+#settings-dialog details details {margin-bottom:2px}
+#settings-dialog button:not(.sheet-close,.sheet-grabber) {margin:3px 0}
+#restore-code {width:100%;margin-top:6px}
+@media (prefers-reduced-transparency: reduce) {
+  :root {--glass:var(--card);--glass-panel:var(--card);--glass-sheet:var(--bg);--glass-recess:var(--fill)}
+  .glass-control,.app-sheet {-webkit-backdrop-filter:none;backdrop-filter:none}
+}
 @media (prefers-reduced-motion:no-preference) {
   .app-sheet[open] {animation:sheet-enter var(--sheet-enter-time,330ms) var(--motion-ease) both}
   .app-sheet[open]::backdrop {animation:sheet-dim var(--sheet-enter-time,330ms) var(--motion-ease) both}

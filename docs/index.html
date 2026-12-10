@@ -23,7 +23,7 @@
   darkAppearance.addEventListener('change', updateStatusBar);
 </script>
 <link rel="manifest" href="./manifest.json">
-<link rel="stylesheet" href="./market.css?v=scroll-header-blur">
+<link rel="stylesheet" href="./market.css?v=glass-surfaces">
 <style>
   .feed-tools,.filter-range,.filter-choices {display:flex;align-items:center;gap:8px}
   .feed-tools {margin-left:auto}
@@ -44,26 +44,24 @@
   body:has(#feed-filters:not([hidden])) {padding-bottom:calc(140px + env(safe-area-inset-bottom))}
   body:has(#filter-summary:not([hidden])):has(#feed-filters:not([hidden])) {padding-bottom:calc(184px + env(safe-area-inset-bottom))}
   .filter-tabs {display:flex;gap:6px}
-  .filter-tabs button {display:inline-flex;align-items:center;gap:7px;white-space:nowrap;background:var(--glass);color:var(--ink);border:1px solid var(--glass-edge);padding-inline:11px}
+  .filter-tabs button {display:inline-flex;align-items:center;gap:7px;white-space:nowrap;padding-inline:11px}
   .filter-tabs button[aria-expanded=true],.filter-tabs button.has-filter {background:var(--control-tint);color:var(--blue)}
-  @media(prefers-reduced-transparency:reduce){.filter-tabs button {background:var(--card)}}
   .filter-tabs button::after {content:'';width:6px;height:6px;border:solid currentColor;border-width:0 1.5px 1.5px 0;transform:rotate(45deg);margin-top:-3px}
   .filter-tabs button[aria-expanded=true]::after {transform:rotate(225deg);margin-top:3px}
   .filter-panel {display:grid;grid-template-rows:0fr;transition:grid-template-rows 300ms var(--motion-ease)}
   .filter-panel:not([inert]) {grid-template-rows:1fr}
   .filter-panel>div {min-height:0;overflow:hidden}
   .filter-panel .filter-range,.filter-panel .filter-choices {padding:8px 0 0}
-  .filter-range input {background:var(--selection)}
   @media(prefers-reduced-motion:reduce){.filter-panel,.filter-tabs button::after {transition:none}}
   .filter-range input {min-width:0;width:40%;-webkit-tap-highlight-color:transparent}
   #feed-filters .filter-range input:focus {outline:none;box-shadow:none;text-decoration:underline;text-underline-offset:3px}
   .filter-choices {flex-wrap:wrap}
   .filter-choices button {overflow-wrap:anywhere;max-width:100%}
   #filter-summary {display:flex;align-items:center;justify-content:space-between;margin-top:6px}
-  .favorite-link-card {display:grid;grid-template-columns:minmax(0,1fr);gap:8px;margin-bottom:20px;padding:14px;border-radius:22px;background:var(--card)}
+  .favorite-link-card {display:grid;grid-template-columns:minmax(0,1fr);gap:8px;margin-bottom:20px;padding:14px;}
   .favorite-link-card label {font-weight:600}
   .favorite-link-fields {display:flex;gap:8px}
-  .favorite-link-fields input {flex:1;min-width:0;width:0;min-height:52px;border-radius:18px}
+  .favorite-link-fields input {flex:1;min-width:0;width:0;min-height:44px}
   .favorite-link-fields button {flex:none;align-self:center}
   #favorite-link-status:empty {display:none}
   .list-load-status {display:block;margin:8px 4px;color:var(--sub)}
@@ -77,9 +75,9 @@
   #current-shop { display:block; margin:4px 6px 14px; overflow-wrap:anywhere; }
   #watch-feedback:empty, #editor-status:empty { display:none; }
   #watches { display:grid; gap:8px; list-style:none; padding:0; margin:10px 0 16px; }
-  #watches > li { display:grid; grid-template-columns:auto minmax(0,1fr) auto; align-items:center; gap:4px 6px; padding:8px; border-radius:18px; background:var(--fill); color:var(--ink); }
+  #watches > li { display:grid; grid-template-columns:auto minmax(0,1fr) auto; align-items:center; gap:4px 6px; padding:8px; color:var(--ink); }
   .watch-logos { display:flex; align-items:center; padding-right:4px; }
-  .watch-logos img { box-sizing:border-box; display:block; width:26px; height:26px; border-radius:50%; padding:3px; border:1px solid var(--sub); background:white; object-fit:contain; }
+  .watch-logos img { box-sizing:border-box; display:block; width:26px; height:26px; border-radius:50%; padding:3px; border:1px solid var(--glass-edge); box-shadow:var(--glass-control-shadow); background:white; object-fit:contain; }
   .watch-logos img + img { margin-left:-8px; }
   .watch-keyword { overflow-wrap:anywhere; }
   #keyword-dialog #word:focus { outline:none; box-shadow:none; }
@@ -95,17 +93,18 @@
   summary::-webkit-details-marker { display:none; }
   .chevron { flex:none; color:var(--sub); }
   details[open] > summary .chevron { transform:rotate(90deg); }
-  #form { position:relative; display:grid; grid-template-columns:36px minmax(0,1fr) auto; align-items:center; gap:4px; padding:3px; margin:0; border-radius:999px; background:var(--fill); }
+  #form { position:relative; display:grid; grid-template-columns:36px minmax(0,1fr) auto; align-items:center; gap:4px; padding:3px; margin:0; border-radius:999px; }
   #word { width:100%; min-width:0; min-height:36px; padding:0; border-radius:0; background:transparent; font-size:16px; }
-  #shop-trigger { width:36px; height:36px; min-height:36px; background:var(--card); }
-  #shop-trigger[aria-expanded="true"] { color:var(--blue); }
+  #shop-trigger { width:36px; height:36px; min-height:36px; }
+  #shop-trigger[aria-expanded="true"] { background:var(--control-tint); color:var(--blue); }
   #form > button[type="submit"] { min-height:36px; padding-inline:12px; white-space:nowrap; }
   .shop-picker:focus { outline:0; box-shadow:none; }
   .shop-picker:focus-visible { color:var(--blue); }
   #shop-menu { position:absolute; top:calc(100% + 5px); left:0; z-index:2; }
-  :is(#shop-menu,#edit-shops,#filter-shops) { width:min(258px,100%); padding:6px; border-radius:20px; background:var(--card); box-shadow:0 4px 22px #0004,0 0 0 1px var(--fill); }
-  :is(#shop-menu,#edit-shops,#filter-shops) label { cursor:pointer; min-height:44px; font-weight:500; display:flex; align-items:center; gap:10px; width:100%; text-align:left; padding:6px 10px; background:transparent; color:var(--ink); }
-  :is(#shop-menu,#edit-shops,#filter-shops) label:active { background:var(--fill); }
+  :is(#shop-menu,#edit-shops,#filter-shops) { width:min(258px,100%); padding:6px; border-radius:20px; }
+  :is(#shop-menu,#edit-shops,#filter-shops) label { cursor:pointer; min-height:44px; font-weight:500; display:flex; align-items:center; gap:10px; width:100%; text-align:left; padding:6px 10px; border-radius:14px; background:transparent; color:var(--ink); }
+  :is(#shop-menu,#edit-shops,#filter-shops) label:active { background:var(--selection); }
+  :is(#shop-menu,#edit-shops,#filter-shops) label:has(input:checked) { background:var(--glass-recess); }
   .store-icon { flex:none; width:24px; height:24px; object-fit:contain; border-radius:6px; }
   :is(#shop-menu,#edit-shops,#filter-shops) input[type="checkbox"] { appearance:auto; flex:none; min-height:0; width:18px; height:18px; margin:0 0 0 auto; accent-color:var(--blue); }
   @media (prefers-reduced-motion:no-preference) {
@@ -117,7 +116,7 @@
 </style>
 <style>
   .watch-actions { display:flex; align-items:center; gap:4px; }
-  .watch-actions .ios-button { width:38px; height:38px; min-height:38px; background:var(--card); }
+  .watch-actions .ios-button { width:38px; height:38px; min-height:38px; }
   .watch-actions svg { width:17px; height:17px; }
   .watch-options { grid-column:1 / -1; display:flex; flex-wrap:wrap; gap:5px; }
   .watch-panel { grid-column:1/-1; display:grid; grid-template-rows:0fr; transition:grid-template-rows 300ms var(--motion-ease); }
@@ -126,7 +125,7 @@
   #keyword-dialog #editor-form { display:grid; margin:0; padding:4px 0; gap:6px; }
   #feed-filters #filter-shops {width:100%;margin:0;background:transparent;box-shadow:none}
   #filter-shops input[type="checkbox"] {min-width:0;padding:0}
-  #keyword-dialog #edit-shops { width:100%; min-width:0; margin:0; box-shadow:inset 0 0 0 1px var(--separator); }
+  #keyword-dialog #edit-shops { width:100%; min-width:0; margin:0; }
   #edit-shops label { border-radius:12px; }
   .price-values {display:grid;grid-template-columns:repeat(3,max-content);align-items:end;justify-content:start;gap:clamp(4px,1.5vw,7px);padding-inline-start:clamp(4px,1.7vw,8px)}
   .price-field {display:grid;gap:2px;min-width:0;cursor:text}
@@ -143,8 +142,8 @@
   #keyword-dialog .price-track input {position:absolute;inset:0;width:100%;height:100%;min-height:0;padding:0;margin:0;border:0;appearance:none;-webkit-appearance:none;pointer-events:none;background:transparent}
   .price-track input::-webkit-slider-runnable-track {height:var(--thumb-size);background:transparent}
   .price-track input::-moz-range-track {height:var(--thumb-size);background:transparent;border:0}
-  .price-track input::-webkit-slider-thumb {-webkit-appearance:none;box-sizing:border-box;pointer-events:auto;width:var(--thumb-size);height:var(--thumb-size);border-radius:50%;background:var(--card);border:2px solid var(--blue);cursor:grab}
-  .price-track input::-moz-range-thumb {box-sizing:border-box;pointer-events:auto;width:var(--thumb-size);height:var(--thumb-size);border-radius:50%;background:var(--card);border:2px solid var(--blue);cursor:grab}
+  .price-track input::-webkit-slider-thumb {-webkit-appearance:none;box-sizing:border-box;pointer-events:auto;width:var(--thumb-size);height:var(--thumb-size);border-radius:50%;background:var(--glass);border:2px solid var(--blue);box-shadow:var(--glass-control-shadow);cursor:grab}
+  .price-track input::-moz-range-thumb {box-sizing:border-box;pointer-events:auto;width:var(--thumb-size);height:var(--thumb-size);border-radius:50%;background:var(--glass);border:2px solid var(--blue);box-shadow:var(--glass-control-shadow);cursor:grab}
   @media(prefers-reduced-motion:reduce){ .watch-panel { transition:none; } }
 </style>
 <title>매물 알림</title>
@@ -212,7 +211,7 @@
 <section id="alerts-panel" role="tabpanel" aria-labelledby="alerts-tab"><div class="heading"><h2 id="recent">최근 매물</h2><span class="feed-tools"><small id="status" role="status">목록 확인 중…</small></span></div>
 <ul class="products" id="hits"></ul></section>
 <section id="stars-panel" role="tabpanel" aria-labelledby="stars-tab" inert>
-  <form id="favorite-link-form" class="favorite-link-card">
+  <form id="favorite-link-form" class="favorite-link-card glass-surface">
     <label for="favorite-link-url">상품 링크로 찜 추가</label>
     <div class="favorite-link-fields">
       <input id="favorite-link-url" type="url" inputmode="url" autocomplete="off" autocapitalize="none" spellcheck="false" placeholder="상품 링크 붙여 넣기" maxlength="2048" required>
@@ -240,12 +239,12 @@
   <section id="recent-searches" aria-labelledby="recent-searches-heading">
     <div class="heading"><h2 id="recent-searches-heading">최근 검색어</h2></div>
     <p id="no-recent-searches" class="search-empty">최근 검색어가 없어요.</p>
-    <ul id="recent-search-list" hidden></ul>
+    <ul id="recent-search-list" class="glass-surface" hidden></ul>
   </section>
   <section id="product-results" hidden aria-labelledby="result-heading">
     <div class="heading">
       <h2 id="result-heading">검색 결과</h2>
-      <div class="search-layout-options" role="group" aria-label="검색 결과 보기">
+      <div class="search-layout-options glass-surface" role="group" aria-label="검색 결과 보기">
         <button class="ios-button" type="button" data-columns="1" aria-label="한 줄에 1개" aria-pressed="true"><svg width="18" height="18" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><rect x="2.5" y="3" width="15" height="5" rx="1.5"/><rect x="2.5" y="12" width="15" height="5" rx="1.5"/></svg></button>
         <button class="ios-button" type="button" data-columns="2" aria-label="한 줄에 2개" aria-pressed="false"><svg width="18" height="18" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><rect x="2.5" y="2.5" width="5.5" height="5.5" rx="1.3"/><rect x="12" y="2.5" width="5.5" height="5.5" rx="1.3"/><rect x="2.5" y="12" width="5.5" height="5.5" rx="1.3"/><rect x="12" y="12" width="5.5" height="5.5" rx="1.3"/></svg></button>
       </div>
@@ -262,11 +261,11 @@
     <h2 id="keyword-title" tabindex="-1" autofocus>키워드 관리</h2>
     <button type="button" class="sheet-close ios-button" id="close-keywords">닫기</button>
   </header>
-  <form id="form">
+  <form id="form" class="glass-recess">
     <button class="shop-picker ios-button ios-button--icon ios-button--compact ios-button--neutral" id="shop-trigger" type="button" aria-label="상점 선택" aria-controls="shop-menu" aria-expanded="false">
       <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true"><path d="M2 7h9m7 0h4M2 17h4m7 0h9"/><circle cx="14.5" cy="7" r="3.5"/><circle cx="9.5" cy="17" r="3.5"/></svg>
     </button>
-    <div id="shop-menu" role="group" aria-label="검색할 상점" hidden>
+    <div id="shop-menu" class="glass-control" role="group" aria-label="검색할 상점" hidden>
       <label><img class="store-icon" alt="" width="24" height="24" src="data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAEAAAABACAYAAACqaXHeAAAFZ0lEQVR4nO2bfWwURRiHn12xvRaoXZFAEWsFUk3RRkHNBU0xqFWJTSpRA6ES0tSGEIONiOFLYjSWCAQlghoxSPhQpJEYjjQVPyjQGNRUC1IMpDa1tKUWyiEftT3aG//YO9u7HmW7u7N3JzzJ5W5nd993fr/O7uxOZxRA4RpGjWZyoWouoWquaNbBcQMCohcIVTsKdAAdQtWOBsocN0PBoUsgIG4e8Bow+gqHtQKrgI8Uv7fTiXpJN8Cg8HAcM0KaASaFhyPdCNsNsEl4OP2MyDskVGAakAtMAsYAycB5oAH4CSj3uJVfBgpsmwGShIfT6kt0rSkor6MzKbkEGGvgnBrgDY9b2R1pp2UDHBIOQOMdd7H6zU/4c3yWmdP3AIUet3Kmb6FpA5wUDnBkcg5vv7ONf5KHWQlTDzzpcSt1wYJBG+C0cIATEyezdL0HX6ItjwkNwBSPW2mFQTwICVVLEKpWgu7iWhwSfyFFY2XpFrvEA2QA24IbVzUgIHweUIeDwoNsnfc67SPT7A47Le+QmAsDXAJC1RKAQmApxu62tnN61FiKy6rpGXKjjPCNwIQhkfYIVcsBtgDpMjIb5Zu8AlniQdeW288AoWqTgAogqm9pAD/mTJedIj/SPWANMSC+MymZhvETZadxhxggVC0FeER2ViO0jU5HKNJfVCeEt4CbZWc0ysWUVCfSuKI6IjQQCV1djuSJWQNSvW1OpGmJWQNGtLUw7MI52WmOxawBihBkVx+UnWZvzBoAMPXrMpnh/cCOmDbAfbCcMSf/kBV+p8etNMW0AYrfT9G6ZTJCdwCLIYZ7gSD3/7CXp3ZtsjvsSx630ghxYABA8XtLeLCqwpZYt7S1rPe4lc3B7bgw4IbuyyxeNpfH9mw3HUP191C0bhmb8u9e27c8ZDxAqFoG+ohPf7LuhKULYUwaNDXD5s/h+/2mK2SWqkfz2ViyEu+IUYbPGXfiCPNXLySzthpgnOL3NgT3GTMgIx1+PQgpw0PLt++EogXg8w1OhUV8iS72PfE83z09m+NZkxFq/4ac0NXJvT9XkuvZygNVFShCBHeZMOD9VTC/KHJtyr6CmYWmxVilY+hwGiZMpH1kGr7EJFwdFxl1qpH0+t9J8EV8nwgxIOKIUD8ecuvflzpg6nQ464Xli6CwAJ7Lh+oamJYD92VD2xnYXQ7vfgDtZ63quyrJly6QdfiQ6fONtYD6w3D7bVC+F/Jm9pZ/ugHmzIoc2XsOCoqh4lvTlZNESAsYXC9wpj10e0XplY/VUsGzA57JG1QKp7HWDZ5shro+DWbdhzD7xd7eQVX1VnKr7cPatmH9OeCv0/p3SyssXA47voTcGbBho14+fBgsecVyGllYN6C7W/+ub4BgVyMELFoBzaf07VnPwhBj91unse9JsKcndLurC77Ypf9OvQmypY/wmkLuo/CJut7f4zKkpjKLMQNqjpiL7rvc+3voUHMxJGPswpzxAkx9GO4xNTEhpjF+Z9pfpX/+Z8TF67BMrPdNb60GV9T/lWga6wbsOwBTHtfHC+KQ8EvA/OvbsePWauIcIRpDDFD83vNApW2pgk+JsUNlQON/RLoJvgrYMy31szK9C635zZZwFulE1xZCxDlCtk+RURR9OO3v81c/Vg6NwBzF7z0QviNiNxg4MBOYDzRZTi9EtMQ3oWvIjCQeDEyUjIXZYiZoAkqBTYrfO+CIreGZonFihGHhQeJiqqwBWtGFf2xUeJC4mSx9BSwvqIir6fJ9sG0lSdwtmMDmJTRxu2TGLq4vmuL6srlre+Ek9JrgyEeoWpJQtZeFqtUKVROBT22gLMnp+jjWAiIRXCvs5F87nKgaEAv8C0oAzMiEjDQEAAAAAElFTkSuQmCC"><span class="store-name">메루카리</span><input name="shops" type="checkbox" value="mercari" checked></label>
       <label><img class="store-icon" alt="" width="24" height="24" src="data:image/png;base64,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"><span class="store-name">만다라케</span><input name="shops" type="checkbox" value="nakano"></label>
     </div>
@@ -292,7 +291,7 @@
 <div id="editor-parking" hidden>
   <form id="editor-form">
   
-    <div id="edit-shops" role="group" aria-label="검색할 상점"></div>
+    <div id="edit-shops" class="glass-surface" role="group" aria-label="검색할 상점"></div>
     <div id="edit-prices">
       <div class="price-values">
         <label class="price-field"><span class="price-field-title">최소 가격 (원)</span><span class="price-number"><span class="price-number-control"><input id="min-won" inputmode="numeric" enterkeyhint="done" autocomplete="off"></span><svg aria-hidden="true" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="m15 5 4 4M4 20l4-.8L20 7l-4-4L4.8 15z"/></svg></span></label>
