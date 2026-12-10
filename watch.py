@@ -322,6 +322,47 @@ def surugaya_search_page(keyword):
         raise ValueError('Unrecognized Surugaya results')
     return items
 
+def surugaya_yahoo_search_page(keyword):
+    store='https://store.shopping.yahoo.co.jp/suruga-ya/'
+    response=page(store+'search.html',params={'p':keyword})
+    if not response.url.startswith(store+'search.html'):
+        raise ValueError('Unexpected Surugaya Yahoo search URL')
+    soup=BeautifulSoup(response.content,'html.parser',from_encoding='utf-8')
+    tag=soup.find('script',id='__NEXT_DATA__')
+    if not tag or not tag.string:
+        raise ValueError('Missing Surugaya Yahoo search data')
+    data=json.loads(tag.string)
+    query=data.get('query') or {}
+    state=data['props']['initialState']['bff']
+    if query.get('storeid')!='suruga-ya' or normalize(query.get('p',''))!=normalize(keyword) or (state.get('storeResultHeader') or {}).get('url')!=store:
+        raise ValueError('Unexpected Surugaya Yahoo store or keyword')
+    blocks=(state.get('searchResults') or {}).get('items',{})
+    rows=[row for batch in blocks.values() for block in batch if block.get('type')=='RESULT' for row in block['content']['items']]
+    items,seen=[],set()
+    for row in rows:
+        if row.get('storeId')!='suruga-ya' or not isinstance(row.get('name'),str) or not row['name'].strip():
+            continue
+        price=row.get('price')
+        if type(price) is not int or price<=0:
+            continue
+        stock=(row.get('quickView') or {}).get('stock') or {}
+        if re.search(r'在庫なし|売り切れ|品切れ',stock.get('noTypeText') or ''):
+            continue
+        link=urlsplit(row.get('url') or '')
+        if link.scheme!='https' or link.netloc!='store.shopping.yahoo.co.jp' or not re.fullmatch(r'/suruga-ya/[a-zA-Z0-9_-]{6,40}\.html',link.path) or link.path in seen:
+            continue
+        seen.add(link.path)
+        image=(row.get('image') or {}).get('imageUrl') or ''
+        if not re.match(r'^https://(?:item-)?shopping\.c\.yimg\.jp/',image):
+            image=''
+        items.append({'title':row['name'].strip(),'url':'https://store.shopping.yahoo.co.jp'+link.path,
+                      'image':image,'price':price,'channel':'yahoo'})
+        if len(items)==30:
+            break
+    if not items and not rows and (state.get('searchResultHeader') or {}).get('hitCount')!=0:
+        raise ValueError('Unrecognized Surugaya Yahoo results')
+    return items
+
 async def service_product_search(session,base,client):
     route=base+'/collector/product-search'
     jobs=session.get(route,params={'surugaya':1},timeout=12)
@@ -329,9 +370,18 @@ async def service_product_search(session,base,client):
     async def search(job):
         shop=job.get('shop','mercari')
         stage='storefront'
+        channel=None
         try:
             if shop=='surugaya':
-                items=await asyncio.to_thread(surugaya_search_page,job['q'])
+                try:
+                    items=await asyncio.to_thread(surugaya_search_page,job['q'])
+                except (requests.RequestException,ValueError) as error:
+                    response=getattr(error,'response',None)
+                    main_status=response.status_code if response is not None else type(error).__name__
+                    print('Product search:',shop,'main storefront',main_status,flush=True)
+                    stage='Yahoo storefront'
+                    channel='yahoo'
+                    items=await asyncio.to_thread(surugaya_yahoo_search_page,job['q'])
             else:
                 try:
                     result=await asyncio.wait_for(client.search(job['q'],status=[Search.Status.STATUS_ON_SALE]),15)
@@ -342,11 +392,11 @@ async def service_product_search(session,base,client):
                 except Exception:
                     items=await asyncio.to_thread(mercari_search_page,job['q'])
             stage='save'
-            await asyncio.to_thread(lambda: session.post(route,json={**job,'items':items},timeout=12).raise_for_status())
+            await asyncio.to_thread(lambda: session.post(route,json={**job,'items':items,'storeChannel':channel},timeout=12).raise_for_status())
         except requests.HTTPError as error:
             status=error.response.status_code if error.response is not None else None
             print('Product search:',shop,stage,'HTTP',status,flush=True)
-            if shop=='surugaya' and stage=='storefront' and status in (403,429):
+            if shop=='surugaya' and stage=='Yahoo storefront' and status in (403,429):
                 try:
                     await asyncio.to_thread(lambda: session.post(route,json={**job,'items':[],'sourceStatus':status},timeout=12).raise_for_status())
                 except requests.RequestException as saving:
