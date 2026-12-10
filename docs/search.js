@@ -2,17 +2,62 @@
   const form=document.querySelector('#product-search');
   const input=document.querySelector('#product-query');
   const clear=document.querySelector('#clear-search');
+  const submit=document.querySelector('#submit-search');
   const panel=document.querySelector('#product-results');
   const results=document.querySelector('#market-results');
+  const listing=document.querySelector('#market-search-list');
+  const searchStatus=document.querySelector('#market-search-status');
+  const surugayaLink=document.querySelector('#surugaya-search-link');
+  const minPrice=document.querySelector('#search-price-min');
+  const maxPrice=document.querySelector('#search-price-max');
+  const priceButton=document.querySelector('#search-price-button');
+  const storeButton=document.querySelector('#search-store-button');
+  const storeChoices=document.querySelector('#search-store-filter .filter-choices');
   const recent=document.querySelector('#recent-searches');
   const recentList=document.querySelector('#recent-search-list');
   const emptyRecent=document.querySelector('#no-recent-searches');
+  const anchor=form.parentElement;
+  const searchPage=anchor.parentElement;
+  const tabs=document.querySelector('.page-tabs');
+  const viewport=window.visualViewport;
   const historyKey='market:recent-searches';
   const layoutKey='market:search-columns';
   const layoutOptions=panel.querySelectorAll('[data-columns]');
   const historyLimit=15;
+  const storeNames={mercari:'메루카리',mandarake:'만다라케',surugaya:'스루가야'};
+  const stores=Object.keys(storeNames);
+  const selectedStores=new Set();
+  const resultCache=new Map();
   let active;
+  let responses=new Map(), cards=new Map(), sortedRows=[];
   let history=loadHistory();
+  let openScrollY=0, ignoreScrollUntil=0, touchStart=null;
+
+  function fitRecent() {
+    if(recent.inert) return;
+    const visibleBottom=viewport ? viewport.offsetTop+viewport.height : window.innerHeight;
+    const bottom=Math.min(visibleBottom,tabs.getBoundingClientRect().top);
+    const space=Math.floor(bottom-form.getBoundingClientRect().bottom-58);
+    recent.style.setProperty('--recent-list-space',space+'px');
+  }
+  function showRecent() {
+    if(searchPage.inert || !recent.inert) return;
+    openScrollY=window.scrollY;
+    // Let iOS bring the focused field into view when the keyboard appears.
+    ignoreScrollUntil=performance.now()+400;
+    recent.inert=false;
+    recentList.scrollTop=0;
+    fitRecent();
+  }
+  function hideRecent(blur=false) {
+    if(recent.inert) return;
+    recent.inert=true;
+    touchStart=null;
+    if(blur && document.activeElement===input) input.blur();
+  }
+  function isHistoryScroll(target) {
+    return recentList.contains(target) && recentList.scrollHeight>recentList.clientHeight+1;
+  }
 
   function loadHistory() {
     try {
@@ -28,13 +73,16 @@
     const rows=history.map(q=>{
       const row=document.createElement('li');
       const button=document.createElement('button');
+      const label=document.createElement('span');
       button.type='button';
-      button.textContent=q;
+      button.innerHTML='<svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="8.5"/><path d="M12 7.5V12l3 2"/></svg>';
+      label.textContent=q;
+      button.append(label);
       button.addEventListener('click',()=>{
         input.value=q;
         clear.hidden=false;
         openSearch(q);
-        document.querySelector('#submit-search').focus({preventScroll:true});
+        submit.focus({preventScroll:true});
       });
       row.append(button);
       return row;
@@ -52,32 +100,44 @@
     active?.abort();
     active=null;
     panel.hidden=true;
-    recent.hidden=false;
     releaseProductMedia(results);
-    results.replaceChildren();
+    listing.replaceChildren();
+    listing.hidden=true;
+    surugayaLink.hidden=true;
+    searchStatus.textContent='';
+    responses.clear();
+    cards.clear();
+    sortedRows=[];
     el('search-card-status').hidden=true;
   }
-  function searchCard(item,shop,index) {
+  function normalizedResult(item,shop,rank) {
     if(typeof item?.title!=='string' || typeof item.url!=='string' || !item.title.trim()) return null;
     let url;
     try { url=new URL(item.url); } catch { return null; }
-    const hosts=shop==='mercari'?['jp.mercari.com']:['order.mandarake.co.jp','ekizo.mandarake.co.jp'];
-    if(url.protocol!=='https:' || !hosts.includes(url.hostname)) return null;
-    const row={
+    const validPath=shop==='mercari'?url.hostname==='jp.mercari.com' && /^\/item\/m\d+$/.test(url.pathname)
+      :shop==='surugaya'?url.hostname==='www.suruga-ya.jp' && /^\/product\/detail\/[\da-z]{6,20}$/i.test(url.pathname)
+      :url.hostname==='order.mandarake.co.jp' && url.pathname==='/order/detailPage/item' && /^\d+$/.test(url.searchParams.get('itemCode')||'') || url.hostname==='ekizo.mandarake.co.jp' && url.pathname==='/auction/item/itemInfoJa.html' && /^\d+$/.test(url.searchParams.get('index')||'');
+    if(url.protocol!=='https:' || url.username || url.password || url.port || !validPath) return null;
+    const price=typeof item.price==='string' ? item.price.trim().replace(/[,￥¥円\s]/g,'') : item.price;
+    const amount=price===null || price===undefined || price==='' ? NaN : Number(price);
+    return {
       title:item.title,
       url:url.href,
-      shop:shop==='mercari'?'mercari':'nakano',
+      shop,
+      rank,
+      searchShopName:storeNames[shop],
       image:typeof item.image==='string' && item.image.startsWith('https://') ? item.image : '',
-      price:item.price==null || item.price==='' ? undefined : Number(item.price),
-      posted_at:Number.isFinite(item.posted_at) ? item.posted_at : undefined,
+      price:Number.isFinite(amount) && amount>=0 ? amount : undefined,
+      posted_at:Number.isFinite(item.posted_at) && item.posted_at>0 && item.posted_at<Date.now()/1000+3600 ? item.posted_at : undefined,
       auction:Boolean(item.auction)
     };
+  }
+  function searchCard(row) {
     const entry=document.createElement('li');
     const surface=document.createElement('div');
     surface.className='search-card-surface';
     surface.setAttribute('aria-hidden','true');
-    entry.style.setProperty('--search-card-order',String(index*2));
-    entry.append(surface,product(row,'search-'+shop),favoriteButton(row,feedSaved.has(row.url),true));
+    entry.append(surface,product(row,'search-'+row.shop),favoriteButton(row,feedSaved.has(row.url),true));
     return entry;
   }
   function setColumns(columns) {
@@ -93,52 +153,138 @@
       try { localStorage.setItem(layoutKey,button.dataset.columns); } catch {}
     });
   }
-  async function searchShop(shop,name,q,signal) {
-    const group=document.createElement('section'), heading=document.createElement('div');
-    const title=document.createElement('h3'), status=document.createElement('small');
-    const listings=document.createElement('ul');
-    heading.className='heading';
-    listings.className='products';
-    title.textContent=name;
-    status.setAttribute('role','status');
-    status.textContent='검색 중…';
-    heading.append(title,status);
-    group.append(heading,listings);
-    results.append(group);
+  function applyFilters() {
+    const min=minPrice.value===''?null:minPrice.valueAsNumber;
+    const max=maxPrice.value===''?null:maxPrice.valueAsNumber;
+    const minSet=Number.isFinite(min),maxSet=Number.isFinite(max);
+    const inverted=minSet && maxSet && min>max;
+    const filterPrice=minSet || maxSet;
+    maxPrice.setCustomValidity(inverted?'최고가는 최저가 이상으로 입력해 주세요.':'');
+    priceButton.classList.toggle('has-filter',filterPrice);
+    storeButton.classList.toggle('has-filter',selectedStores.size>0);
+    const enabled=shop=>!selectedStores.size || selectedStores.has(shop);
+    let visible=0;
+    for(const row of sortedRows) {
+      const matches=enabled(row.shop) && (!filterPrice || !inverted && Number.isFinite(row.price) && (!minSet || row.price>=min) && (!maxSet || row.price<=max));
+      cards.get(row.url).hidden=!matches;
+      if(matches) visible++;
+    }
+    listing.hidden=!visible;
+    const pending=[], failures=[], limited=[];
+    for(const shop of stores.filter(enabled)) {
+      const data=responses.get(shop);
+      if(!data || data.pending) {
+        pending.push(storeNames[shop]);
+        if(data?.slow) limited.push(storeNames[shop]+' 응답 지연 중');
+      }
+      else if(data.failed) failures.push(storeNames[shop]);
+      else if(data.recentOnly || data.catalogueUnavailable) limited.push(data.catalogueUnavailable?'만다라케는 경매만 검색':'만다라케 일반 매물은 최근 입고분만 검색');
+    }
+    const surugaya=responses.get('surugaya');
+    surugayaLink.hidden=!enabled('surugaya') || !(surugaya?.failed || surugaya?.pending);
+    const state=inverted?'최고가는 최저가 이상으로 입력해 주세요.':visible?`${visible}개 매물`:pending.length?'매물 찾는 중…':!sortedRows.length && failures.length?'일부 상점에 연결하지 못했어요.':'조건에 맞는 매물이 없어요.';
+    searchStatus.textContent=[state,visible && pending.length?'추가 매물 찾는 중…':'',...limited,failures.length?failures.join(' · ')+' 불러오기 실패':''].filter(Boolean).join(' · ');
+  }
+  function setResponse(shop,data) {
+    responses.set(shop,data);
+    if(Array.isArray(data.items)) {
+      const unique=new Map();
+      for(const [source,response] of responses) (response.items||[]).forEach((item,i)=>{
+        const row=normalizedResult(item,source,i);
+        if(row && !unique.has(row.url)) unique.set(row.url,row);
+      });
+      sortedRows=[...unique.values()].sort((a,b)=>(b.posted_at||0)-(a.posted_at||0) || a.rank-b.rank || stores.indexOf(a.shop)-stores.indexOf(b.shop));
+      for(const [index,row] of sortedRows.entries()) {
+        if(!cards.has(row.url)) cards.set(row.url,searchCard(row));
+        const card=cards.get(row.url);
+        card.style.setProperty('--search-card-order',String(index*2));
+        if(listing.children[index]!==card) listing.insertBefore(card,listing.children[index]||null);
+      }
+    }
+    applyFilters();
+  }
+  function updateStoreButtons() {
+    for(const button of storeChoices.querySelectorAll('button')) {
+      const pressed=button.dataset.store?selectedStores.has(button.dataset.store):!selectedStores.size;
+      button.setAttribute('aria-pressed',String(pressed));
+    }
+  }
+  for(const [shop,name] of [['','전체'],...Object.entries(storeNames)]) {
+    const button=document.createElement('button');
+    button.type='button';
+    button.className='ios-button ios-button--compact ios-button--option';
+    button.dataset.store=shop;
+    button.textContent=name;
+    button.addEventListener('click',()=>{
+      if(!shop || selectedStores.size===stores.length-1 && !selectedStores.has(shop)) selectedStores.clear();
+      else if(selectedStores.has(shop)) selectedStores.delete(shop);
+      else selectedStores.add(shop);
+      updateStoreButtons();
+      if(!panel.hidden) applyFilters();
+      else storeButton.classList.toggle('has-filter',selectedStores.size>0);
+    });
+    storeChoices.append(button);
+  }
+  updateStoreButtons();
+  for(const button of [priceButton,storeButton]) button.addEventListener('click',()=>{
+    const open=button.getAttribute('aria-expanded')==='false';
+    for(const filter of [priceButton,storeButton]) {
+      const expanded=open && filter===button;
+      filter.setAttribute('aria-expanded',String(expanded));
+      el(filter.getAttribute('aria-controls')).inert=!expanded;
+    }
+  });
+  for(const input of [minPrice,maxPrice]) input.addEventListener('input',()=>{
+    if(!panel.hidden) applyFilters();
+    else priceButton.classList.toggle('has-filter',minPrice.value!=='' || maxPrice.value!=='');
+  });
+  function pause(ms,signal) {
+    return new Promise(resolve=>{
+      const done=()=>{clearTimeout(timer);signal.removeEventListener('abort',done);resolve();};
+      const timer=setTimeout(done,ms);
+      signal.addEventListener('abort',done,{once:true});
+    });
+  }
+  async function searchShop(shop,q,signal) {
+    const key=JSON.stringify([shop,q]);
+    const cached=resultCache.get(key);
+    if(cached && cached.until>Date.now()) {setResponse(shop,cached.data);return;}
     try {
       const url=new URL('/product-search',window.MARKET_API);
       url.search=new URLSearchParams({shop,q});
       let data;
-      for(let attempt=0;attempt<45;attempt++) {
+      const start=performance.now();
+      for(let attempt=0;performance.now()-start<180000;attempt++) {
         const response=await fetch(url,{signal});
         if(!response.ok) throw Error();
         data=await response.json();
         if(!data.pending) break;
-        status.textContent='메루카리 수집기에서 검색 중… 결과가 도착하면 자동으로 표시돼요.';
+        if(attempt===0 || attempt===2) setResponse(shop,{pending:true,slow:attempt===2});
         url.searchParams.set('pending','1');
-        await new Promise(resolve=>setTimeout(resolve,8000));
+        await pause(attempt<2?2000:5000,signal);
         if(signal.aborted) return;
       }
-      if(data.pending) throw Error();
       if(signal.aborted) return;
-      const cards=data.items.map((item,index)=>searchCard(item,shop,index)).filter(Boolean);
-      status.textContent=(data.recentOnly?'일반 매물은 최근 입고분만 검색 · ':data.catalogueUnavailable?'경매만 검색 · ':'')+(cards.length?cards.length+'개':'검색 결과가 없어요.');
-      listings.append(...cards);
+      if(!Array.isArray(data?.items)) throw Error();
+      if(resultCache.size>=60) resultCache.delete(resultCache.keys().next().value);
+      resultCache.set(key,{data,until:Date.now()+90000});
+      setResponse(shop,data);
     } catch {
-      if(!signal.aborted) status.textContent=name+' 검색을 불러오지 못했어요. 다시 검색해 주세요.';
+      if(!signal.aborted) setResponse(shop,{failed:true});
     }
   }
   function openSearch(q) {
+    hideRecent();
     closeSearch();
     if(!q) return;
     active=new AbortController();
     rememberQuery(q);
     input.blur();
-    recent.hidden=true;
     panel.hidden=false;
     window.scrollTo(0,0);
-    searchShop('mercari','메루카리',q,active.signal);
-    searchShop('mandarake','만다라케',q,active.signal);
+    surugayaLink.href='https://www.suruga-ya.jp/search?'+new URLSearchParams({category:'',search_word:q});
+    applyFilters();
+    for(const shop of stores) searchShop(shop,q,active.signal);
   }
   form.addEventListener('submit',e=>{
     e.preventDefault();
@@ -152,12 +298,66 @@
     input.value='';
     syncQuery();
   }
-  input.addEventListener('focus',()=>{recent.hidden=false;});
-  input.addEventListener('input',syncQuery);
+  input.addEventListener('focus',showRecent);
+  input.addEventListener('click',showRecent);
+  input.addEventListener('input',()=>{
+    syncQuery();
+    if(input.value.trim()) hideRecent();
+    else if(document.activeElement===input) showRecent();
+  });
+  submit.addEventListener('click',e=>{
+    if(input.value.trim()) return;
+    e.preventDefault();
+    input.focus();
+    showRecent();
+  });
   clear.addEventListener('click',()=>{
     resetQuery();
     input.focus();
+    showRecent();
   });
+  document.addEventListener('pointerdown',e=>{
+    if(e.pointerType!=='touch' && !anchor.contains(e.target)) hideRecent();
+  });
+  document.addEventListener('click',e=>{
+    if(!anchor.contains(e.target)) hideRecent(true);
+  });
+  document.addEventListener('focusin',e=>{
+    if(!anchor.contains(e.target)) hideRecent();
+  });
+  anchor.addEventListener('keydown',e=>{
+    if(e.key!=='Escape' || recent.inert) return;
+    e.preventDefault();
+    if(recent.contains(document.activeElement)) input.focus({preventScroll:true});
+    hideRecent();
+  });
+  window.addEventListener('wheel',e=>{
+    if(!recent.inert && !e.ctrlKey && Math.abs(e.deltaY)>Math.abs(e.deltaX) && !isHistoryScroll(e.target)) hideRecent(true);
+  },{passive:true});
+  window.addEventListener('touchstart',e=>{
+    if(recent.inert || e.touches.length!==1 || isHistoryScroll(e.target)) {
+      touchStart=null;
+      return;
+    }
+    const {clientX:x,clientY:y}=e.touches[0];
+    touchStart={x,y};
+  },{passive:true});
+  window.addEventListener('touchmove',e=>{
+    if(!touchStart || e.touches.length!==1) return;
+    const {clientX:x,clientY:y}=e.touches[0];
+    const horizontal=Math.abs(x-touchStart.x), vertical=Math.abs(y-touchStart.y);
+    if(vertical>=9 && vertical>horizontal) hideRecent(true);
+  },{passive:true});
+  for(const event of ['touchend','touchcancel']) window.addEventListener(event,()=>{touchStart=null;},{passive:true});
+  window.addEventListener('scroll',()=>{
+    if(recent.inert) return;
+    if(performance.now()<ignoreScrollUntil) openScrollY=window.scrollY;
+    else if(Math.abs(window.scrollY-openScrollY)>4) hideRecent(true);
+  },{passive:true});
+  window.addEventListener('resize',fitRecent);
+  viewport?.addEventListener('resize',fitRecent);
+  viewport?.addEventListener('scroll',fitRecent);
+  new MutationObserver(()=>{if(searchPage.inert) hideRecent(true);}).observe(searchPage,{attributes:true,attributeFilter:['inert']});
   renderHistory();
   syncQuery();
   window.addEventListener('pageshow',syncQuery);

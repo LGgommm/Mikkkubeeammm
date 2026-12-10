@@ -290,19 +290,55 @@ def mercari_search_page(keyword):
             break
     return items
 
+def surugaya_search_page(keyword):
+    origin='https://www.suruga-ya.jp'
+    response=page(origin+'/search',params={'category':'','search_word':keyword,'adult_s':'2'})
+    soup=BeautifulSoup(response.content,'html.parser',from_encoding='utf-8')
+    items, seen=[], set()
+    for card in soup.select('.item'):
+        link=card.select_one('.title a[href]')
+        title=card.select_one('.product-name')
+        if not link or not title:
+            continue
+        url=urlsplit(urljoin(origin,link['href']))
+        code=re.fullmatch(r'/product/detail/([a-z0-9]{6,20})',url.path,re.IGNORECASE)
+        if url.scheme!='https' or url.netloc!='www.suruga-ya.jp' or not code or code[1] in seen:
+            continue
+        amounts=[]
+        for price in card.select('.item_price .price_teika strong'):
+            match=re.search(r'[￥¥]\s*([\d,]+)',price.get_text(strip=True))
+            if match:
+                amounts.append(int(match[1].replace(',','')))
+        name=title.get_text(' ',strip=True)
+        if not amounts or not name:
+            continue
+        seen.add(code[1])
+        items.append({'title':name,'price':min(amounts),'url':origin+url.path,
+                      'image':origin+'/database/photo.php?size=m&shinaban='+code[1]})
+        if len(items)==30:
+            break
+    count=soup.select_one('#search_header .hit')
+    if not items and not (count and re.search(r'該当件数\s*[:：]\s*0件',count.get_text())):
+        raise ValueError('Unrecognized Surugaya results')
+    return items
+
 async def service_product_search(session,base,client):
     route=base+'/collector/product-search'
-    jobs=session.get(route,timeout=12)
+    jobs=session.get(route,params={'surugaya':1},timeout=12)
     jobs.raise_for_status()
     async def search(job):
         try:
-            try:
-                result=await asyncio.wait_for(client.search(job['q'],status=[Search.Status.STATUS_ON_SALE]),15)
-                items=[{'title':i.name,'url':'https://jp.mercari.com/item/'+i.id_,
-                        'price':i.real_price,'image':next(iter(i.thumbnails or []),'')}
-                       for i in result.items if re.fullmatch(r'm\d+',i.id_)][:30]
-            except Exception:
-                items=await asyncio.to_thread(mercari_search_page,job['q'])
+            if job.get('shop')=='surugaya':
+                items=await asyncio.to_thread(surugaya_search_page,job['q'])
+            else:
+                try:
+                    result=await asyncio.wait_for(client.search(job['q'],status=[Search.Status.STATUS_ON_SALE]),15)
+                    items=[{'title':i.name,'url':'https://jp.mercari.com/item/'+i.id_,
+                            'price':i.real_price,'image':next(iter(i.thumbnails or []),''),
+                            'posted_at':int(i.created.timestamp()) if i.created else None}
+                           for i in result.items if re.fullmatch(r'm\d+',i.id_)][:30]
+                except Exception:
+                    items=await asyncio.to_thread(mercari_search_page,job['q'])
             await asyncio.to_thread(lambda: session.post(route,json={**job,'items':items},timeout=12).raise_for_status())
         except Exception as error:
             print('Product search:',type(error).__name__,flush=True)

@@ -220,15 +220,31 @@ function product(row,listId) {
   const source=document.createElement('small');
   source.className='source';
   const host=new URL(row.url).hostname;
-  source.textContent=host==='jp.mercari.com' ? shops.mercari : ['ekizo.mandarake.co.jp','order.mandarake.co.jp'].includes(host) ? (row.shop==='nakano' ? shops.nakano : '만다라케') : host;
+  const surugaya=host==='www.suruga-ya.jp';
+  const sourceName=row.searchShopName || (host==='jp.mercari.com' ? shops.mercari : ['ekizo.mandarake.co.jp','order.mandarake.co.jp'].includes(host) ? shops.nakano : surugaya ? '스루가야' : host);
+  if(row.searchShopName) {
+    const name=document.createElement('span');
+    name.className='search-source-name';
+    name.textContent=sourceName;
+    source.append(name);
+  } else source.textContent=sourceName;
   const seconds=row.posted_at || row.found_at;
   if(seconds>0) {
     const time=document.createElement('time');
     time.dataset.seconds=seconds;
     time.dataset.kind=row.posted_at?'등록':'발견';
     time.dateTime=new Date(seconds*1000).toISOString();
+    if(row.searchShopName) {
+      time.className='search-source-time';
+      time.title=new Date(seconds*1000).toLocaleString('ko-KR',{timeZone:'Asia/Seoul',dateStyle:'medium',timeStyle:'short'})+' (한국 시간)';
+    }
     updateListingAge(time);
     source.append(' ',time);
+  } else if(row.searchShopName) {
+    const time=document.createElement('span');
+    time.className='search-source-time';
+    time.textContent='등록 시간 미제공';
+    source.append(time);
   }
   const mandarakeAuction=host==='ekizo.mandarake.co.jp';
   if(mandarakeAuction || row.auction) {
@@ -579,6 +595,7 @@ function product(row,listId) {
   const item=url.pathname.match(/^\/item\/(m\d+)$/);
   if(row.image && (url.hostname==='order.mandarake.co.jp' || listId.startsWith('search-'))) photo(row.image);
   else if(url.hostname==='jp.mercari.com' && item) photo('https://static.mercdn.net/item/detail/orig/photos/'+item[1]+'_1.jpg');
+  else if(surugaya && /^\/product\/detail\/[\da-z]{6,20}$/i.test(url.pathname)) photo('https://www.suruga-ya.jp/database/photo.php?size=m&shinaban='+url.pathname.split('/').pop());
   if(mandarakeAuction && (!row.image || !Number.isFinite(row.price))) {
     deferMedia(thumb,()=>{
       auctionCard(url).then(data=>{
@@ -931,7 +948,7 @@ function showChoices(){
   for(const input of box.querySelectorAll('input')) input.checked=selectedShops.has(input.value);
   choiceButtons('filter-words',availableWords.map(word=>[word,word]),selectedWords);
 }
-const filterTabs=document.querySelectorAll('.filter-tabs button');
+const filterTabs=document.querySelectorAll('#feed-filters .filter-tabs button');
 for(const tab of filterTabs) {
   tab.onclick=()=>{
     const open=tab.getAttribute('aria-expanded')==='false';
