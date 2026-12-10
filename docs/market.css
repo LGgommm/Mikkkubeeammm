@@ -77,6 +77,42 @@ h1 {font-size:34px;line-height:1.2;letter-spacing:-.75px;margin:0 0 20px;font-we
 .app-toolbar button svg {width:22px;height:22px;stroke-width:1.9}
 .app-toolbar button:active {background:var(--fill)}
 .app-toolbar #reload {color:var(--tint)}
+#product-search {
+  display:flex;
+  align-items:center;
+  min-height:50px;
+  margin:0 0 16px;
+  padding:2px 4px;
+  border-radius:999px;
+}
+#product-search button {
+  display:grid;
+  place-items:center;
+  flex:none;
+  width:44px;
+  height:44px;
+  padding:0;
+  border-radius:50%;
+  color:var(--sub);
+  background:transparent;
+}
+#product-search button:active {background:var(--selection)}
+#product-search:focus-within #submit-search {color:var(--blue)}
+#product-query {
+  appearance:none;
+  -webkit-appearance:none;
+  background:transparent;
+  flex:1;
+  min-width:0;
+  padding:0 8px 0 0;
+  border:0;
+  border-radius:0;
+  caret-color:var(--tint);
+}
+#product-query::placeholder {color:var(--sub);opacity:1}
+#product-query::-webkit-search-cancel-button {-webkit-appearance:none}
+#product-query:focus-visible {outline:none}
+#product-search:has(#product-query:focus-visible) {outline:2px solid var(--blue);outline-offset:2px}
 .page-tabs {
   position:fixed;
   z-index:5;

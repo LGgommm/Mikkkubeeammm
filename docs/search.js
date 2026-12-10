@@ -1,6 +1,7 @@
 (() => {
   const form=document.querySelector('#product-search');
   const input=document.querySelector('#product-query');
+  const clear=document.querySelector('#clear-search');
   const panel=document.querySelector('#product-results');
   const results=document.querySelector('#market-results');
   let active;
@@ -72,6 +73,23 @@
     searchShop('mercari','메루카리',q,active.signal);
     searchShop('mandarake','만다라케',q,active.signal);
   });
-  input.addEventListener('input',()=>{if(!input.value.trim()) closeSearch();});
-  document.querySelector('#exit-search').onclick=()=>{input.value='';closeSearch();form.querySelector('button').focus();};
+  function syncQuery() {
+    clear.hidden=!input.value;
+    if(!input.value.trim()) closeSearch();
+  }
+  function resetQuery() {
+    input.value='';
+    syncQuery();
+  }
+  input.addEventListener('input',syncQuery);
+  clear.addEventListener('click',()=>{
+    resetQuery();
+    input.focus();
+  });
+  document.querySelector('#exit-search').addEventListener('click',()=>{
+    resetQuery();
+    document.querySelector('#submit-search').focus();
+  });
+  syncQuery();
+  window.addEventListener('pageshow',syncQuery);
 })();
