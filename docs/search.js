@@ -254,14 +254,14 @@
       url.search=new URLSearchParams({shop,q});
       let data;
       const start=performance.now();
-      for(let attempt=0;performance.now()-start<180000;attempt++) {
+      for(let attempt=0;performance.now()-start<360000;attempt++) {
         const response=await fetch(url,{signal});
         if(!response.ok) throw Error();
         data=await response.json();
         if(!data.pending) break;
         if(attempt===0 || attempt===2) setResponse(shop,{pending:true,slow:attempt===2});
         url.searchParams.set('pending','1');
-        await pause(attempt<2?2000:5000,signal);
+        await pause(attempt<2?2000:attempt<7?5000:9000,signal);
         if(signal.aborted) return;
       }
       if(signal.aborted) return;
