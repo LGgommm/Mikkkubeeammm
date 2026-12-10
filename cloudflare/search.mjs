@@ -185,17 +185,41 @@ function mandarakeItems(rows) {
 }
 const normalize = value=>value.normalize('NFKC').toLowerCase().replace(/[\u3041-\u3096]/g,c=>String.fromCharCode(c.charCodeAt(0)+0x60));
 const compact=value=>normalize(value).replace(/[\s\p{P}\p{S}]+/gu,'');
+const mandarakeAliases=[{
+  terms:['まどマギ','まどかマギカ','魔法少女まどかマギカ','Madoka Magica','Puella Magi Madoka Magica','마도카 마기카','마법소녀 마도카 마기카','마마마'].map(compact),
+  productTitles:['鹿目まどか','暁美ほむら','巴マミ','美樹さやか','佐倉杏子','アルティメットまどか','悪魔ほむら'].map(compact),
+  catalogue:'魔法少女まどか',
+  auction:'魔法少女'
+}];
+function mandarakeQuery(keyword) {
+  const tokens=keyword.split(/\s+/);
+  for(const group of mandarakeAliases) {
+    for(let start=0;start<tokens.length;start++) {
+      for(let end=Math.min(start+5,tokens.length);end>start;end--) {
+        if(!group.terms.includes(compact(tokens.slice(start,end).join(' ')))) continue;
+        const other=tokens.slice(0,start).concat(tokens.slice(end));
+        const qualifiers=other.map(compact).filter(Boolean);
+        const alternatives=group.terms.concat(group.productTitles);
+        return {expanded:true,catalogue:[group.catalogue,...other].join(' '),auction:group.auction,matches:title=>{
+          const key=compact(title);
+          return alternatives.some(word=>key.includes(word)) && qualifiers.every(word=>key.includes(word));
+        }};
+      }
+    }
+  }
+  return {expanded:false,catalogue:keyword,auction:keyword,matches:titleMatcher(keyword)};
+}
 function titleMatcher(keyword) {
   const query=normalize(keyword).trim();
   const words=query.split(/\s+/).map(compact).filter(Boolean);
   if(!words.length) return title=>normalize(title).includes(query);
   return title=>{const key=compact(title);return words.every(word=>key.includes(word));};
 }
-async function auctionSearch(keyword) {
+async function auctionSearch(query) {
   const endpoint='https://ekizo.mandarake.co.jp/auction/item/itemsListJa.html';
-  const r=await fetch(endpoint+'?'+new URLSearchParams({keywords:1,t:0,q:keyword}),{signal:deadline()});
+  const r=await fetch(endpoint+'?'+new URLSearchParams({keywords:1,t:0,q:query.auction}),{signal:deadline()});
   if(!r.ok) throw Error();
-  const items=[], matches=titleMatcher(keyword);
+  const items=[], matches=query.matches;
   let row;
   const parser=new HTMLRewriter().on('.block',{element(e){
     const item={auction:true,title:'',price:'',image:'',url:''};
@@ -250,18 +274,21 @@ async function recentMandarake(requestUrl,ctx) {
   return data;
 }
 
-async function mandarake(keyword,requestUrl,ctx) {
-  const params=new URLSearchParams({callback:'json_callback',limit:30,offset:0,keyword,lang:'ja',category:'00',urikire_ari:0,adult_condition:0});
+async function mandarake(query,requestUrl,ctx) {
+  const params=new URLSearchParams({callback:'json_callback',limit:30,offset:0,keyword:query.catalogue,lang:'ja',category:'00',urikire_ari:0,adult_condition:0});
   try {
     const r=await fetch('https://order.mandarake.co.jp/order/json/itemlist?'+params,{signal:deadline(3000),redirect:'error',headers:{Referer:'https://www.mandarake.co.jp/'}});
     if(!r.ok) throw Error();
     const json=(await r.text()).trim().replace(/^json_callback\s*\(/,'').replace(/\)\s*;?\s*$/,'');
     const data=JSON.parse(json);
-    if(Array.isArray(data.items)) return {items:mandarakeItems(data.items).slice(0,30)};
+    if(Array.isArray(data.items)) {
+      const items=mandarakeItems(data.items);
+      const matches=query.expanded?items.filter(i=>query.matches(i.title)):items;
+      if(matches.length || !query.expanded) return {items:matches.slice(0,30)};
+    }
   } catch {}
   const {items,checked}=await recentMandarake(requestUrl,ctx);
-  const matches=titleMatcher(keyword);
-  return {recentOnly:true,branchesChecked:checked,totalBranches:mandarakeBranches.length,items:items.filter(i=>matches(i.title)).slice(0,30)};
+  return {recentOnly:true,branchesChecked:checked,totalBranches:mandarakeBranches.length,items:items.filter(i=>query.matches(i.title)).slice(0,30)};
 }
 async function queuedSearch(db,q,shop,headers) {
   const table=shop==='surugaya'?'surugaya_search_queue':'product_search_queue';
@@ -286,7 +313,7 @@ export async function productSearch(req,ctx,headers,db) {
   const params=new URL(req.url).searchParams;
   const q=(params.get('q')||'').trim(),shop=params.get('shop');
   if(req.method!=='GET'||!q||q.length>80||!['mercari','mandarake','surugaya','jdirect'].includes(shop)) return Response.json({},{status:400,headers});
-  const cacheKey=new URL('/product-search-cache-v5',req.url);
+  const cacheKey=new URL(shop==='mandarake'?'/mandarake-search-cache-v6':'/product-search-cache-v5',req.url);
   cacheKey.search=new URLSearchParams({shop,q});
   const cached=await caches.default.match(cacheKey.href);
   if(cached) return cached;
@@ -307,7 +334,8 @@ export async function productSearch(req,ctx,headers,db) {
     else if(shop==='surugaya') data=await searchSurugaya(q);
     else if(shop==='jdirect') data=await fleaMarket(q);
     else {
-      const [catalogue,auctions]=await Promise.allSettled([mandarake(q,req.url,ctx),auctionSearch(q)]);
+      const query=mandarakeQuery(q);
+      const [catalogue,auctions]=await Promise.allSettled([mandarake(query,req.url,ctx),auctionSearch(query)]);
       if(catalogue.status==='rejected'&&auctions.status==='rejected') throw Error();
       data=catalogue.status==='fulfilled'?catalogue.value:{items:[],catalogueUnavailable:true};
       if(auctions.status==='fulfilled') data.items.push(...auctions.value);
