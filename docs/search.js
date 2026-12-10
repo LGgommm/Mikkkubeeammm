@@ -9,6 +9,7 @@
   const searchStatus=document.querySelector('#market-search-status');
   const mandarakeLink=document.querySelector('#mandarake-search-link');
   const surugayaLink=document.querySelector('#surugaya-search-link');
+  const jdirectLink=document.querySelector('#jdirect-search-link');
   const minPrice=document.querySelector('#search-price-min');
   const maxPrice=document.querySelector('#search-price-max');
   const priceButton=document.querySelector('#search-price-button');
@@ -25,7 +26,7 @@
   const layoutKey='market:search-columns';
   const layoutOptions=panel.querySelectorAll('[data-columns]');
   const historyLimit=15;
-  const storeNames={mercari:'메루카리',mandarake:'만다라케',surugaya:'스루가야'};
+  const storeNames={mercari:'메루카리',mandarake:'만다라케',surugaya:'스루가야',jdirect:'JDirect Flea Market'};
   const mandarakeBranches={1:'나카노',4:'나고야',6:'시부야',7:'우메다',11:'후쿠오카',23:'그랜드 카오스',26:'라라라',27:'삿포로',28:'우쓰노미야',29:'고쿠라',30:'컴플렉스',32:'나유타',33:'CoCoo',34:'교토',35:'PUCK2',36:'오미야',55:'사라'};
   const stores=Object.keys(storeNames);
   const selectedStores=new Set();
@@ -107,6 +108,7 @@
     listing.hidden=true;
     surugayaLink.hidden=true;
     mandarakeLink.hidden=true;
+    jdirectLink.hidden=true;
     searchStatus.textContent='';
     responses.clear();
     cards.clear();
@@ -119,6 +121,7 @@
     try { url=new URL(item.url); } catch { return null; }
     const yahoo=shop==='surugaya' && url.hostname==='store.shopping.yahoo.co.jp' && /^\/suruga-ya\/[a-z0-9_-]{6,40}\.html$/i.test(url.pathname);
     const validPath=shop==='mercari'?url.hostname==='jp.mercari.com' && /^\/item\/m\d+$/.test(url.pathname)
+      :shop==='jdirect'?url.hostname==='paypayfleamarket.yahoo.co.jp' && /^\/item\/z\d{5,20}$/.test(url.pathname)
       :shop==='surugaya'?yahoo || url.hostname==='www.suruga-ya.jp' && /^\/product\/detail\/[\da-z]{6,20}$/i.test(url.pathname)
       :url.hostname==='order.mandarake.co.jp' && url.pathname==='/order/detailPage/item' && /^\d+$/.test(url.searchParams.get('itemCode')||'') || url.hostname==='ekizo.mandarake.co.jp' && url.pathname==='/auction/item/itemInfoJa.html' && /^\d+$/.test(url.searchParams.get('index')||'');
     if(url.protocol!=='https:' || url.username || url.password || url.port || !validPath) return null;
@@ -190,6 +193,7 @@
     mandarakeLink.hidden=!enabled('mandarake') || !(mandarake?.failed || mandarake?.recentOnly || mandarake?.catalogueUnavailable);
     const surugaya=responses.get('surugaya');
     surugayaLink.hidden=!enabled('surugaya') || !(surugaya?.failed || surugaya?.pending || surugaya?.storeChannel==='yahoo');
+    jdirectLink.hidden=!enabled('jdirect') || !responses.get('jdirect')?.failed;
     const notFullySearched=failures.length || limited.length;
     const state=inverted?'최고가는 최저가 이상으로 입력해 주세요.':visible?`${visible}개 매물`:pending.length?'매물 찾는 중…':!sortedRows.length && notFullySearched?'확인된 매물이 없어요.':'조건에 맞는 매물이 없어요.';
     searchStatus.textContent=[state,visible && pending.length?'추가 매물 찾는 중…':'',...limited,failures.length?failures.join(' · ')+' 불러오기 실패':''].filter(Boolean).join(' · ');
@@ -297,6 +301,7 @@
     window.scrollTo(0,0);
     surugayaLink.href='https://www.suruga-ya.jp/search?'+new URLSearchParams({category:'',search_word:q});
     mandarakeLink.href='https://order.mandarake.co.jp/order/listPage/serchKeyWord?'+new URLSearchParams({keyword:q,lang:'ja',soldOut:'0'});
+    jdirectLink.href='https://paypayfleamarket.yahoo.co.jp/search/'+encodeURIComponent(q);
     applyFilters();
     for(const shop of stores) searchShop(shop,q,active.signal);
   }

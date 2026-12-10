@@ -222,7 +222,7 @@ function product(row,listId) {
   const host=new URL(row.url).hostname;
   const surugaya=host==='www.suruga-ya.jp';
   const yahooSurugaya=host==='store.shopping.yahoo.co.jp' && new URL(row.url).pathname.match(/^\/suruga-ya\/([a-z0-9_-]{6,40})\.html$/i);
-  const sourceName=row.searchShopName || (host==='jp.mercari.com' ? shops.mercari : ['ekizo.mandarake.co.jp','order.mandarake.co.jp'].includes(host) ? shops.nakano : surugaya ? '스루가야' : yahooSurugaya ? '스루가야 · Yahoo점' : host);
+  const sourceName=row.searchShopName || (host==='jp.mercari.com' ? shops.mercari : host==='paypayfleamarket.yahoo.co.jp' ? 'JDirect Flea Market' : ['ekizo.mandarake.co.jp','order.mandarake.co.jp'].includes(host) ? shops.nakano : surugaya ? '스루가야' : yahooSurugaya ? '스루가야 · Yahoo점' : host);
   if(row.searchShopName) {
     const name=document.createElement('span');
     name.className='search-source-name';
