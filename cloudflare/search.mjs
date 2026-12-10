@@ -86,14 +86,15 @@ export function yahooSurugayaProduct(url) {
 }
 async function surugayaYahoo(keyword) {
   const page=yahooSurugayaStore+'search.html?'+new URLSearchParams({p:keyword});
-  const response=await fetch(page,{signal:deadline(8000),redirect:'error',headers:{Accept:'text/html'}});
+  const response=await fetch(page,{signal:deadline(8000),headers:{Accept:'text/html'}});
   if(!response.ok) throw Error('Surugaya Yahoo HTTP '+response.status);
+  if(response.url && !response.url.startsWith(yahooSurugayaStore+'search.html')) throw Error('Surugaya Yahoo redirected away from store search');
   const html=await response.text();
   const state=html.match(/<script\b[^>]*\bid=["']__NEXT_DATA__["'][^>]*>([\s\S]*?)<\/script>/i)?.[1];
   if(!state) throw Error('Surugaya Yahoo search data missing');
   const data=JSON.parse(state);
   const store=data.props?.initialState?.bff;
-  if(store?.storeResultHeader?.url!==yahooSurugayaStore || data.query?.p!==keyword)
+  if(store?.storeResultHeader?.url!==yahooSurugayaStore || data.query?.storeid!=='suruga-ya' || typeof data.query?.p!=='string' || normalize(data.query.p).trim()!==normalize(keyword))
     throw Error('Unexpected Surugaya Yahoo search');
   const blocks=Object.values(store.searchResults?.items||{}).flat();
   const rows=blocks.flatMap(block=>block?.type==='RESULT'&&Array.isArray(block.content?.items)?block.content.items:[]);
@@ -120,7 +121,12 @@ async function searchSurugaya(keyword) {
   try {return await surugaya(keyword);}
   catch (mainError) {
     try {return await surugayaYahoo(keyword);}
-    catch (backupError) {throw Error(mainError.message+'; '+backupError.message);}
+    catch (backupError) {
+      const code=error=>error.name==='TimeoutError'?'timeout':error.message.match(/\bHTTP (\d{3})\b/)?.[1] || (/redirect/i.test(error.message)?'redirected':'unreadable');
+      const error=Error('Both Surugaya storefronts are unavailable');
+      error.sources={main:code(mainError),yahoo:code(backupError)};
+      throw error;
+    }
   }
 }
 function mandarakeItems(rows) {
@@ -221,6 +227,7 @@ async function queuedSearch(db,q,shop,headers) {
   if(row?.result) {
     const saved=JSON.parse(row.result);
     if(Array.isArray(saved)) return Response.json({items:saved},{headers});
+    if(saved?.storeChannel==='yahoo' && Array.isArray(saved.items)) return Response.json(saved,{headers});
     if(saved.unavailable && saved.until>Date.now()/1000) return Response.json({sourceUnavailable:true},{status:503,headers});
     await db.prepare(`DELETE FROM ${table} WHERE q=? AND result=?`).bind(q,row.result).run();
     return queuedSearch(db,q,shop,headers);
@@ -237,7 +244,7 @@ export async function productSearch(req,ctx,headers,db) {
   const params=new URL(req.url).searchParams;
   const q=(params.get('q')||'').trim(),shop=params.get('shop');
   if(req.method!=='GET'||!q||q.length>80||!['mercari','mandarake','surugaya'].includes(shop)) return Response.json({},{status:400,headers});
-  const cacheKey=new URL('/product-search-cache-v4',req.url);
+  const cacheKey=new URL('/product-search-cache-v5',req.url);
   cacheKey.search=new URLSearchParams({shop,q});
   const cached=await caches.default.match(cacheKey.href);
   if(cached) return cached;
@@ -264,7 +271,12 @@ export async function productSearch(req,ctx,headers,db) {
     }
     return cache(data);
   } catch(error) {
-    if(shop==='surugaya') console.warn('Surugaya search queued:',error.message);
+    if(shop==='surugaya') {
+      console.warn('Surugaya search queued:',error.sources);
+      const queued=await fallback();
+      if(queued.status===202 && error.sources) return Response.json({pending:true,sources:error.sources},{status:202,headers});
+      return queued;
+    }
     if(shop!=='mandarake') return fallback();
     return Response.json({},{status:503,headers});
   }
