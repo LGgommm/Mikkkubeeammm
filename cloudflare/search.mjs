@@ -256,25 +256,31 @@ async function recentMandarake(requestUrl,ctx) {
 const mandarakePageSize=48;
 async function mandarakeGuestCookie() {
   // Open the public Japanese landing page, just like an ordinary guest visit.
-  const response=await fetch('https://www.mandarake.co.jp/index2.html',{signal:deadline(4000),redirect:'error',cf:{cacheTtl:0}});
-  const setCookies=response.headers.getSetCookie?.() || [];
-  const headers=setCookies.length?setCookies:[response.headers.get('Set-Cookie')||''];
-  const cookie=response.ok && headers.map(line=>line.match(/(?:^|[,;]\s*)(tr_mndrk_user=[A-Za-z0-9._%~-]{5,180})(?=;|,|$)/i)?.[1]).find(Boolean);
-  try {await response.body?.cancel();} catch {}
-  if(!cookie) throw Error('Mandarake guest session not issued');
-  return cookie;
+  let status='guest-unavailable';
+  for(const path of ['/index2.html','/']) {
+    try {
+      const response=await fetch('https://www.mandarake.co.jp'+path,{signal:deadline(6000),redirect:'manual'});
+      const headers=[...(response.headers.getAll?.('Set-Cookie')||[]),...(response.headers.getSetCookie?.()||[]),response.headers.get('Set-Cookie')||''];
+      const cookie=response.ok && headers.map(line=>line.match(/(?:^|[,;]\s*)(tr_mndrk_user=[A-Za-z0-9._%~-]{5,180})(?=;|,|$)/i)?.[1]).find(Boolean);
+      try {await response.body?.cancel();} catch {}
+      if(cookie) return cookie;
+      status=response.ok?'guest-cookie-missing':'guest-http-'+response.status;
+    } catch(error) {status=error.name==='TimeoutError'?'guest-timeout':'guest-request-error';}
+  }
+  throw Error(status);
 }
 async function mandarakeCatalogue(query,page) {
   const cookie=await mandarakeGuestCookie();
   const offset=(page-1)*mandarakePageSize;
   const params=new URLSearchParams({callback:'json_callback',limit:mandarakePageSize,offset,keyword:query.catalogue,lang:'ja',category:'00',urikire_ari:0,adult_condition:0});
-  const r=await fetch('https://order.mandarake.co.jp/order/json/itemlist?'+params,{signal:deadline(6000),redirect:'error',headers:{Cookie:cookie,Referer:'https://order.mandarake.co.jp/order/'}});
-  if(!r.ok) throw Error('Mandarake catalogue HTTP '+r.status);
+  const r=await fetch('https://order.mandarake.co.jp/order/json/itemlist?'+params,{signal:deadline(8000),redirect:'manual',headers:{Cookie:cookie,Referer:'https://order.mandarake.co.jp/order/'}});
+  if(!r.ok) throw Error('catalogue-http-'+r.status);
   const body=(await r.text()).trim();
   const wrapped=body.match(/^json_callback\s*\(([\s\S]*)\)\s*;?$/);
-  const data=JSON.parse(wrapped?wrapped[1]:body);
+  let data;
+  try {data=JSON.parse(wrapped?wrapped[1]:body);} catch {throw Error('catalogue-data-invalid');}
   const total=Number(data.total);
-  if(!Array.isArray(data.items) || !Number.isSafeInteger(total) || total<0) throw Error('Invalid Mandarake catalogue response');
+  if(!Array.isArray(data.items) || !Number.isSafeInteger(total) || total<0) throw Error('catalogue-data-invalid');
   const available=data.items.filter(i=>i?.adult!=null && Number(i.adult)===0 && (i.zaiko===true || (typeof i.zaiko==='number'||typeof i.zaiko==='string') && Number(i.zaiko)>0));
   const unique=new Map();
   for(const item of mandarakeItems(available)) if(!query.expanded||query.matches(item.title)) unique.set(item.url,item);
@@ -282,13 +288,15 @@ async function mandarakeCatalogue(query,page) {
   return {items:[...unique.values()],scope:'catalogue',page,nextPage};
 }
 async function mandarake(query,page,requestUrl,ctx) {
+  let catalogueStatus;
   try {
     return await mandarakeCatalogue(query,page);
   } catch(error) {
-    if(page>1) throw error;
+    catalogueStatus=/^(guest|catalogue)-[a-z0-9-]{3,32}$/.test(error.message)?error.message:error.name==='TimeoutError'?'catalogue-timeout':'catalogue-unavailable';
+    if(page>1) return {items:[],catalogueUnavailable:true,catalogueStatus};
   }
   const {items,checked}=await recentMandarake(requestUrl,ctx);
-  return {recentOnly:true,branchesChecked:checked,totalBranches:mandarakeBranches.length,items:items.filter(i=>query.matches(i.title)).slice(0,30)};
+  return {recentOnly:true,catalogueStatus,branchesChecked:checked,totalBranches:mandarakeBranches.length,items:items.filter(i=>query.matches(i.title)).slice(0,30)};
 }
 async function queuedSearch(db,q,shop,headers) {
   const table=shop==='surugaya'?'surugaya_search_queue':'product_search_queue';
@@ -315,7 +323,7 @@ export async function productSearch(req,ctx,headers,db) {
   if(req.method!=='GET'||!q||q.length>80||!['mercari','mandarake','surugaya','jdirect'].includes(shop)) return Response.json({},{status:400,headers});
   const page=shop==='mandarake'?Number(params.get('page')??1):1;
   if(!Number.isInteger(page)||page<1||page>1000) return Response.json({},{status:400,headers});
-  const cacheKey=new URL(shop==='mandarake'?'/mandarake-catalogue-v1':'/product-search-cache-v5',req.url);
+  const cacheKey=new URL(shop==='mandarake'?'/mandarake-catalogue-v2':'/product-search-cache-v5',req.url);
   cacheKey.search=new URLSearchParams({shop,q});
   if(shop==='mandarake') cacheKey.searchParams.set('page',page);
   const cached=await caches.default.match(cacheKey.href);
@@ -339,6 +347,7 @@ export async function productSearch(req,ctx,headers,db) {
     else {
       data=await mandarake(mandarakeQuery(q),page,req.url,ctx);
     }
+    if(shop==='mandarake' && page>1 && data.catalogueUnavailable) return Response.json(data,{status:503,headers});
     return cache(data);
   } catch(error) {
     if(shop==='surugaya') {
