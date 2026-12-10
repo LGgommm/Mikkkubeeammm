@@ -375,15 +375,16 @@ export default {async fetch(req, env, ctx) {
   if (path.startsWith('/collector/')) {
     if (!env.COLLECTOR_TOKEN || key !== env.COLLECTOR_TOKEN) return reply({},403);
     if(path==='/collector/product-search' && req.method==='GET') {
-      const results=await env.DB.batch([
-        sql("SELECT q,requested,'mercari' AS shop FROM product_search_queue WHERE result IS NULL AND requested>=unixepoch()-600 ORDER BY requested LIMIT 12"),
-        sql("SELECT q,requested,'surugaya' AS shop FROM surugaya_search_queue WHERE result IS NULL AND requested>=unixepoch()-600 ORDER BY requested LIMIT 8")
-      ]);
+      const mercari=sql("SELECT q,requested,'mercari' AS shop FROM product_search_queue WHERE result IS NULL AND requested>=unixepoch()-600 ORDER BY requested LIMIT 12");
+      if(new URL(req.url).searchParams.get('surugaya')!=='1') return reply((await mercari.all()).results);
+      const results=await env.DB.batch([mercari,
+        sql("SELECT q,requested,'surugaya' AS shop FROM surugaya_search_queue WHERE result IS NULL AND requested>=unixepoch()-600 ORDER BY requested LIMIT 8")]);
       return reply(results.flatMap(({results})=>results).sort((a,b)=>a.requested-b.requested));
     }
     if(path==='/collector/product-search' && req.method==='POST') {
       const {q,requested,items,shop='mercari'}=await req.json();
       if(!['mercari','surugaya'].includes(shop)||typeof q!=='string'||!q.trim()||q.length>80||!Number.isInteger(requested)||!Array.isArray(items)||items.length>30) return reply({},400);
+      if(shop==='surugaya' && items.some(item=>typeof item?.url!=='string' || !/^https:\/\/www\.suruga-ya\.jp\/product\/detail\/[a-z0-9]{6,20}$/i.test(item.url))) return reply({},400);
       const table=shop==='surugaya'?'surugaya_search_queue':'product_search_queue';
       await sql(`UPDATE ${table} SET result=? WHERE q=? AND requested=?`,JSON.stringify(items),q,requested).run();
       return reply({ok:true});
