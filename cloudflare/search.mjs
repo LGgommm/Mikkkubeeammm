@@ -1,4 +1,46 @@
 const deadline = (ms=6000) => AbortSignal.timeout(ms);
+const fleaMarketOrigin='https://paypayfleamarket.yahoo.co.jp';
+
+export function fleaMarketProduct(url) {
+  if(url.origin!==fleaMarketOrigin || url.username || url.password) return '';
+  return url.pathname.match(/^\/item\/(z\d{5,20})\/?$/)?.[1] || '';
+}
+
+async function fleaMarket(keyword) {
+  // Read the storefront's public search page without requesting account or auction data.
+  if(/^\.{1,2}$/.test(keyword)) return {items:[]};
+  const page=fleaMarketOrigin+'/search/'+encodeURIComponent(keyword);
+  const response=await fetch(page,{signal:deadline(),headers:{Accept:'text/html'}});
+  if(!response.ok && response.status!==404) throw Error('Yahoo Flea Market HTTP '+response.status);
+  if(response.url && !response.url.startsWith(fleaMarketOrigin+'/search/')) throw Error('Unexpected Yahoo Flea Market search URL');
+  const html=await response.text();
+  const state=html.match(/<script\b[^>]*\bid=["']__NEXT_DATA__["'][^>]*>([\s\S]*?)<\/script>/i)?.[1];
+  if(!state) throw Error('Missing Yahoo Flea Market search data');
+  const payload=JSON.parse(state);
+  const result=payload.props?.initialState?.searchState?.search?.result;
+  if(payload.page!=='/search/[query]' || typeof payload.query?.query!=='string' || normalize(payload.query.query).trim()!==normalize(keyword) || !Array.isArray(result?.items))
+    throw Error('Unexpected Yahoo Flea Market search response');
+  // A verified search page with HTTP 404 contains related suggestions, not exact results.
+  if(response.status===404) return {items:[]};
+  const items=[], seen=new Set();
+  for(const row of result.items) {
+    if(row?.itemStatus!=='OPEN' || typeof row.id!=='string' || !/^z\d{5,20}$/.test(row.id) || seen.has(row.id)) continue;
+    if(typeof row.title!=='string' || !row.title.trim() || !Number.isSafeInteger(row.price) || row.price<=0) continue;
+    let image='';
+    if(typeof row.thumbnailImageUrl==='string') {
+      try {
+        const url=new URL(row.thumbnailImageUrl);
+        if(url.protocol==='https:' && url.hostname.endsWith('.yimg.jp') && !url.username && !url.password && !url.port) image=url.href;
+      } catch {}
+    }
+    seen.add(row.id);
+    items.push({title:row.title.trim(),price:row.price,image,url:fleaMarketOrigin+'/item/'+row.id,
+      posted_at:typeof row.openTime==='string' ? registeredAt(Date.parse(row.openTime)/1000) : undefined});
+    if(items.length===30) break;
+  }
+  return {items};
+}
+
 function registeredAt(value) {
   const seconds=Number(value);
   return Number.isSafeInteger(seconds) && seconds>=946684800 && seconds<=Date.now()/1000+3600 ? seconds : undefined;
@@ -243,7 +285,7 @@ async function queuedSearch(db,q,shop,headers) {
 export async function productSearch(req,ctx,headers,db) {
   const params=new URL(req.url).searchParams;
   const q=(params.get('q')||'').trim(),shop=params.get('shop');
-  if(req.method!=='GET'||!q||q.length>80||!['mercari','mandarake','surugaya'].includes(shop)) return Response.json({},{status:400,headers});
+  if(req.method!=='GET'||!q||q.length>80||!['mercari','mandarake','surugaya','jdirect'].includes(shop)) return Response.json({},{status:400,headers});
   const cacheKey=new URL('/product-search-cache-v5',req.url);
   cacheKey.search=new URLSearchParams({shop,q});
   const cached=await caches.default.match(cacheKey.href);
@@ -258,11 +300,12 @@ export async function productSearch(req,ctx,headers,db) {
     const result=await queuedSearch(db,q,shop,headers);
     return result.status===200 ? cache(await result.json()) : result;
   }
-  if(shop!=='mandarake'&&params.get('pending')==='1') return fallback();
+  if((shop==='mercari'||shop==='surugaya')&&params.get('pending')==='1') return fallback();
   try {
     let data;
     if(shop==='mercari') data=await mercari(q);
     else if(shop==='surugaya') data=await searchSurugaya(q);
+    else if(shop==='jdirect') data=await fleaMarket(q);
     else {
       const [catalogue,auctions]=await Promise.allSettled([mandarake(q,req.url,ctx),auctionSearch(q)]);
       if(catalogue.status==='rejected'&&auctions.status==='rejected') throw Error();
@@ -277,7 +320,7 @@ export async function productSearch(req,ctx,headers,db) {
       if(queued.status===202 && error.sources) return Response.json({pending:true,sources:error.sources},{status:202,headers});
       return queued;
     }
-    if(shop!=='mandarake') return fallback();
+    if(shop==='mercari') return fallback();
     return Response.json({},{status:503,headers});
   }
 }

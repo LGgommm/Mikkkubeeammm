@@ -1,4 +1,4 @@
-import {productSearch,yahooSurugayaProduct} from "./search.mjs";
+import {productSearch,yahooSurugayaProduct,fleaMarketProduct} from "./search.mjs";
 const b64 = bytes => btoa(String.fromCharCode(...new Uint8Array(bytes))).replaceAll('+','-').replaceAll('/','_').replace(/=+$/,'');
 const encode = text => b64(new TextEncoder().encode(text));
 async function identity(db) {
@@ -60,6 +60,8 @@ function favoriteProduct(value) {
   }
   const yahoo=yahooSurugayaProduct(url);
   if(yahoo) return {url:url.origin+'/suruga-ya/'+yahoo+'.html',label:'스루가야 Yahoo점 상품 '+yahoo};
+  const flea=fleaMarketProduct(url);
+  if(flea) return {url:url.origin+'/item/'+flea,label:'JDirect Flea Market 상품 '+flea};
   const catalogue=url.hostname==='order.mandarake.co.jp' && url.pathname==='/order/detailPage/item';
   const auction=url.hostname==='ekizo.mandarake.co.jp' && url.pathname==='/auction/item/itemInfoJa.html';
   if(!catalogue && !auction) return null;
